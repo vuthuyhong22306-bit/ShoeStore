@@ -101,9 +101,9 @@ public class HomeFragment extends Fragment implements ProductAdapter.OnProductCl
             btnNotif.setOnClickListener(v -> {
                 boolean isLoggedIn = SharedPrefManager.getInstance(requireContext()).isLoggedIn();
                 if (!isLoggedIn) {
-                    android.widget.Toast.makeText(requireContext(), "Vui lòng đăng nhập để xem thông báo", android.widget.Toast.LENGTH_SHORT).show();
-                    Intent intent = new Intent(getContext(), com.example.shoestore.ui.activity.LoginActivity.class);
-                    intent.putExtra(com.example.shoestore.ui.activity.LoginActivity.EXTRA_TARGET_ACTION, "NOTIFICATIONS");
+                    android.widget.Toast.makeText(requireContext(), R.string.msg_please_login, android.widget.Toast.LENGTH_SHORT).show();
+                    Intent intent = new Intent(getContext(), LoginActivity.class);
+                    intent.putExtra(LoginActivity.EXTRA_TARGET_ACTION, "NOTIFICATIONS");
                     startActivity(intent);
                     return;
                 }
@@ -112,20 +112,25 @@ public class HomeFragment extends Fragment implements ProductAdapter.OnProductCl
             });
         }
 
-        NotificationRepository notificationRepository = new NotificationRepository(requireActivity().getApplication());
-        String currentUserIdStr = String.valueOf(userId);
-        String currentRoleStr = SharedPrefManager.getInstance(requireContext()).getUserRole();
+        boolean isLoggedIn = SharedPrefManager.getInstance(requireContext()).isLoggedIn();
+        if (isLoggedIn && userId > 0) {
+            NotificationRepository notificationRepository = new NotificationRepository(requireActivity().getApplication());
+            String currentUserIdStr = String.valueOf(userId);
+            String currentRoleStr = SharedPrefManager.getInstance(requireContext()).getUserRole();
 
-        notificationRepository.getUnreadCountForUser(currentUserIdStr, currentRoleStr).observe(getViewLifecycleOwner(), unreadCount -> {
-            if (tvNotifBadge != null) {
-                if (unreadCount != null && unreadCount > 0) {
-                    tvNotifBadge.setText(String.valueOf(unreadCount));
-                    tvNotifBadge.setVisibility(View.VISIBLE);
-                } else {
-                    tvNotifBadge.setVisibility(View.GONE);
+            notificationRepository.getUnreadCountForUser(currentUserIdStr, currentRoleStr).observe(getViewLifecycleOwner(), unreadCount -> {
+                if (tvNotifBadge != null) {
+                    if (unreadCount != null && unreadCount > 0) {
+                        tvNotifBadge.setText(String.valueOf(unreadCount));
+                        tvNotifBadge.setVisibility(View.VISIBLE);
+                    } else {
+                        tvNotifBadge.setVisibility(View.GONE);
+                    }
                 }
-            }
-        });
+            });
+        } else if (tvNotifBadge != null) {
+            tvNotifBadge.setVisibility(View.GONE);
+        }
 
         viewModel.getAllCategories().observe(getViewLifecycleOwner(), categories -> {
             if (categories == null || chipGroupCategories == null) return;

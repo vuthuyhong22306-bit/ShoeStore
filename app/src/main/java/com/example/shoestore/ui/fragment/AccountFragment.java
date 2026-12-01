@@ -134,34 +134,35 @@ public class AccountFragment extends Fragment {
             startActivity(intent);
         });
 
-        binding.menuChangePassword.setOnClickListener(v ->
-            Toast.makeText(requireContext(), "Đổi mật khẩu", Toast.LENGTH_SHORT).show()
-        );
+        binding.menuChangePassword.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.ChangePasswordActivity.class);
+            startActivity(intent);
+        });
 
         binding.menuAddressBook.setOnClickListener(v -> {
             Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.AddressListActivity.class);
             startActivity(intent);
         });
 
-        binding.menuDiscounts.setOnClickListener(v ->
-            Toast.makeText(requireContext(), "Mã giảm giá", Toast.LENGTH_SHORT).show()
-        );
-
-        binding.menuNotifications.setOnClickListener(v ->
-            Toast.makeText(requireContext(), "Thông báo", Toast.LENGTH_SHORT).show()
-        );
-
-        binding.menuReturns.setOnClickListener(v -> {
-            try {
-                Navigation.findNavController(rootView).navigate(R.id.nav_orders);
-            } catch (Exception e) {
-                Toast.makeText(requireContext(), "Quản lý trả hàng", Toast.LENGTH_SHORT).show();
-            }
+        binding.menuDiscounts.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.CustomerDiscountsActivity.class);
+            startActivity(intent);
         });
 
-        binding.menuReviews.setOnClickListener(v ->
-            Toast.makeText(requireContext(), "Đánh giá của tôi", Toast.LENGTH_SHORT).show()
-        );
+        binding.menuNotifications.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.NotificationActivity.class);
+            startActivity(intent);
+        });
+
+        binding.menuReturns.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.CustomerReturnsActivity.class);
+            startActivity(intent);
+        });
+
+        binding.menuReviews.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.CustomerReviewsActivity.class);
+            startActivity(intent);
+        });
 
         binding.btnLogout.setOnClickListener(v -> {
             int userId = SharedPrefManager.getInstance(requireContext()).getUserId();
