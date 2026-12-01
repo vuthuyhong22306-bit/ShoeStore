@@ -53,6 +53,10 @@
         <activity android:name=".ui.activity.ManageStockActivity" />
         <activity android:name=".ui.activity.StatisticsActivity" />
         <activity android:name=".ui.activity.NotificationActivity" />
+        <activity android:name=".ui.activity.ChangePasswordActivity" />
+        <activity android:name=".ui.activity.CustomerDiscountsActivity" />
+        <activity android:name=".ui.activity.CustomerReviewsActivity" />
+        <activity android:name=".ui.activity.CustomerReturnsActivity" />
         <activity android:name=".ui.activity.ProfileInfoActivity" />
         <activity android:name=".ui.activity.AddressListActivity" />
         <activity android:name=".ui.activity.AddEditAddressActivity" />

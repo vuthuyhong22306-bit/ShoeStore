@@ -36,6 +36,10 @@ public class OrderDetailActivity extends AppCompatActivity {
             getSupportActionBar().setTitle("Chi tiết đơn hàng");
         }
 
+        if (binding.btnBack != null) {
+            binding.btnBack.setOnClickListener(v -> finish());
+        }
+
         int orderId = getIntent().getIntExtra("ORDER_ID", -1);
         orderRepository = new OrderRepository(getApplication());
         productRepository = new ProductRepository(getApplication());

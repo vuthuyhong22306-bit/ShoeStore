@@ -74,6 +74,7 @@ public class AddEditAddressActivity extends AppCompatActivity {
         binding.etPhoneNumber.addTextChangedListener(watcher);
         binding.etFullAddress.addTextChangedListener(watcher);
 
+        binding.btnBack.setOnClickListener(v -> finish());
         binding.btnSave.setOnClickListener(v -> saveAddress());
         validateInput();
     }

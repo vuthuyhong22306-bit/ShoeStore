@@ -17,6 +17,9 @@ public interface ReviewDao {
     @Query("SELECT * FROM reviews ORDER BY timestamp DESC")
     LiveData<List<Review>> getAllReviews();
 
+    @Query("SELECT * FROM reviews WHERE userId = :userId ORDER BY timestamp DESC")
+    LiveData<List<Review>> getReviewsByUser(int userId);
+
     @Query("SELECT * FROM reviews WHERE productId = :productId ORDER BY timestamp DESC")
     LiveData<List<Review>> getReviewsByProduct(int productId);
 
