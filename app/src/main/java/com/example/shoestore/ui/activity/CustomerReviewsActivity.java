@@ -24,11 +24,19 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+import androidx.appcompat.app.AlertDialog;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+import android.widget.EditText;
+import android.widget.RatingBar;
+import android.widget.ProgressBar;
+
 public class CustomerReviewsActivity extends AppCompatActivity {
 
     private ImageView btnBack;
     private RecyclerView rvReviews;
     private View layoutEmpty;
+    private SwipeRefreshLayout swipeRefresh;
+    private ProgressBar progressBar;
 
     private ReviewRepository reviewRepository;
     private CustomerReviewAdapter adapter;
@@ -51,6 +59,8 @@ public class CustomerReviewsActivity extends AppCompatActivity {
         btnBack = findViewById(R.id.btnBack);
         rvReviews = findViewById(R.id.rvReviews);
         layoutEmpty = findViewById(R.id.layoutEmpty);
+        swipeRefresh = findViewById(R.id.swipeRefresh);
+        progressBar = findViewById(R.id.progressBar);
 
         if (btnBack != null) {
             btnBack.setOnClickListener(v -> finish());
@@ -58,12 +68,28 @@ public class CustomerReviewsActivity extends AppCompatActivity {
 
         userId = SharedPrefManager.getInstance(this).getUserId();
         reviewRepository = new ReviewRepository(getApplication());
-        adapter = new CustomerReviewAdapter();
+        adapter = new CustomerReviewAdapter(this);
         if (rvReviews != null) {
             rvReviews.setAdapter(adapter);
         }
 
+        if (swipeRefresh != null) {
+            swipeRefresh.setColorSchemeColors(android.graphics.Color.parseColor("#E5192C"));
+            swipeRefresh.setOnRefreshListener(this::loadReviews);
+        }
+
+        loadReviews();
+    }
+
+    private void loadReviews() {
+        if (progressBar != null && (swipeRefresh == null || !swipeRefresh.isRefreshing())) {
+            progressBar.setVisibility(View.VISIBLE);
+        }
+        
         reviewRepository.getReviewsByUser(userId).observe(this, reviews -> {
+            if (progressBar != null) progressBar.setVisibility(View.GONE);
+            if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
+            
             if (reviews != null && !reviews.isEmpty()) {
                 adapter.setReviews(reviews);
                 if (rvReviews != null) rvReviews.setVisibility(View.VISIBLE);
@@ -76,8 +102,51 @@ public class CustomerReviewsActivity extends AppCompatActivity {
         });
     }
 
+    private void showEditDialog(Review review) {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_review, null);
+        RatingBar ratingBar = dialogView.findViewById(R.id.ratingBar);
+        EditText etComment = dialogView.findViewById(R.id.etComment);
+
+        ratingBar.setRating(review.getRating());
+        etComment.setText(review.getComment());
+
+        new AlertDialog.Builder(this)
+                .setTitle("Sửa đánh giá")
+                .setView(dialogView)
+                .setPositiveButton("Lưu", (dialog, which) -> {
+                    float rating = ratingBar.getRating();
+                    String comment = etComment.getText().toString().trim();
+                    
+                    review.setRating(rating);
+                    review.setComment(comment);
+                    review.setTimestamp(System.currentTimeMillis());
+                    
+                    reviewRepository.updateReview(review);
+                    Toast.makeText(this, "Đã cập nhật đánh giá", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
+    private void showDeleteConfirmDialog(Review review) {
+        new AlertDialog.Builder(this)
+                .setTitle("Xóa đánh giá")
+                .setMessage("Bạn có chắc chắn muốn xóa đánh giá này không?")
+                .setPositiveButton("Xóa", (dialog, which) -> {
+                    reviewRepository.deleteReview(review);
+                    Toast.makeText(this, "Đã xóa đánh giá", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
     private static class CustomerReviewAdapter extends RecyclerView.Adapter<CustomerReviewAdapter.ViewHolder> {
         private List<Review> reviews = new ArrayList<>();
+        private final CustomerReviewsActivity activity;
+
+        public CustomerReviewAdapter(CustomerReviewsActivity activity) {
+            this.activity = activity;
+        }
 
         public void setReviews(List<Review> list) {
             this.reviews = list != null ? list : new ArrayList<>();
@@ -102,13 +171,13 @@ public class CustomerReviewsActivity extends AppCompatActivity {
             return reviews.size();
         }
 
-        static class ViewHolder extends RecyclerView.ViewHolder {
+        class ViewHolder extends RecyclerView.ViewHolder {
             TextView tvReviewerName;
             TextView tvRatingStars;
             TextView tvReviewComment;
             TextView tvVariantInfo;
-            View btnToggleHide;
-            View btnDeleteReview;
+            android.widget.Button btnToggleHide;
+            android.widget.Button btnDeleteReview;
 
             ViewHolder(View itemView) {
                 super(itemView);
@@ -118,10 +187,28 @@ public class CustomerReviewsActivity extends AppCompatActivity {
                 tvVariantInfo = itemView.findViewById(R.id.tvVariantInfo);
                 btnToggleHide = itemView.findViewById(R.id.btnToggleHide);
                 btnDeleteReview = itemView.findViewById(R.id.btnDeleteReview);
-
-                // Hide admin management buttons on customer screen
-                if (btnToggleHide != null) btnToggleHide.setVisibility(View.GONE);
-                if (btnDeleteReview != null) btnDeleteReview.setVisibility(View.GONE);
+                
+                if (btnToggleHide != null) {
+                    btnToggleHide.setVisibility(View.VISIBLE);
+                    btnToggleHide.setText("Sửa");
+                    btnToggleHide.setBackgroundResource(R.drawable.bg_button_outline_pill);
+                    btnToggleHide.setOnClickListener(v -> {
+                        int pos = getBindingAdapterPosition();
+                        if (pos != RecyclerView.NO_POSITION) {
+                            activity.showEditDialog(reviews.get(pos));
+                        }
+                    });
+                }
+                if (btnDeleteReview != null) {
+                    btnDeleteReview.setVisibility(View.VISIBLE);
+                    btnDeleteReview.setText("Xóa");
+                    btnDeleteReview.setOnClickListener(v -> {
+                        int pos = getBindingAdapterPosition();
+                        if (pos != RecyclerView.NO_POSITION) {
+                            activity.showDeleteConfirmDialog(reviews.get(pos));
+                        }
+                    });
+                }
             }
 
             void bind(Review r) {

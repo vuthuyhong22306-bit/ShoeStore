@@ -8,10 +8,16 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import com.example.shoestore.databinding.ActivityOrderDetailBinding;
 import com.example.shoestore.model.Order;
+import com.example.shoestore.model.Review;
 import com.example.shoestore.repository.OrderRepository;
 import com.example.shoestore.repository.ProductRepository;
+import com.example.shoestore.repository.ReviewRepository;
 import com.example.shoestore.ui.adapter.OrderDetailAdapter;
 import com.example.shoestore.utils.SharedPrefManager;
+import androidx.appcompat.app.AlertDialog;
+import android.view.LayoutInflater;
+import android.widget.RatingBar;
+import android.widget.EditText;
 
 import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
@@ -22,8 +28,10 @@ public class OrderDetailActivity extends AppCompatActivity {
     private ActivityOrderDetailBinding binding;
     private OrderRepository orderRepository;
     private ProductRepository productRepository;
+    private ReviewRepository reviewRepository;
     private OrderDetailAdapter adapter;
     private Order currentOrder;
+    private int currentUserId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,6 +51,9 @@ public class OrderDetailActivity extends AppCompatActivity {
         int orderId = getIntent().getIntExtra("ORDER_ID", -1);
         orderRepository = new OrderRepository(getApplication());
         productRepository = new ProductRepository(getApplication());
+        reviewRepository = new ReviewRepository(getApplication());
+        currentUserId = SharedPrefManager.getInstance(this).getUserId();
+        
         adapter = new OrderDetailAdapter(productRepository, this);
         binding.rvOrderDetails.setAdapter(adapter);
 
@@ -51,6 +62,10 @@ public class OrderDetailActivity extends AppCompatActivity {
                 currentOrder = order;
                 displayOrderInfo(order);
                 checkPermissions();
+                
+                adapter.setOrderInfo(order.getId(), order.getStatus(), currentUserId, reviewRepository, (detail, productName) -> {
+                    showReviewDialog(detail, productName, order.getId());
+                });
             }
         });
 
@@ -116,5 +131,38 @@ public class OrderDetailActivity extends AppCompatActivity {
     public boolean onSupportNavigateUp() {
         onBackPressed();
         return true;
+    }
+
+    private void showReviewDialog(com.example.shoestore.model.OrderDetail detail, String productName, int orderId) {
+        android.view.View dialogView = android.view.LayoutInflater.from(this).inflate(com.example.shoestore.R.layout.dialog_review, null);
+        android.widget.RatingBar ratingBar = dialogView.findViewById(com.example.shoestore.R.id.ratingBar);
+        android.widget.EditText etComment = dialogView.findViewById(com.example.shoestore.R.id.etComment);
+
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Đánh giá sản phẩm")
+                .setView(dialogView)
+                .setPositiveButton("Gửi", (dialog, which) -> {
+                    float rating = ratingBar.getRating();
+                    String comment = etComment.getText().toString().trim();
+                    String variantInfo = "Size " + detail.getSize() + " · " + detail.getColor();
+
+                    Review review = new Review(
+                            detail.getProductId(),
+                            productName,
+                            currentUserId,
+                            SharedPrefManager.getInstance(this).getUserName(),
+                            rating,
+                            comment,
+                            variantInfo,
+                            System.currentTimeMillis(),
+                            false,
+                            orderId
+                    );
+                    
+                    reviewRepository.insertReview(review);
+                    android.widget.Toast.makeText(this, "Cảm ơn bạn đã đánh giá!", android.widget.Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 }

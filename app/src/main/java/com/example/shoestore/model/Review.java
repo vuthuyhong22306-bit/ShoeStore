@@ -19,11 +19,12 @@ public class Review implements Serializable {
     private String variantInfo;
     private long timestamp;
     private boolean isHidden;
+    private int orderId;
 
     public Review() {
     }
 
-    public Review(int productId, String productName, int userId, String userName, float rating, String comment, String variantInfo, long timestamp, boolean isHidden) {
+    public Review(int productId, String productName, int userId, String userName, float rating, String comment, String variantInfo, long timestamp, boolean isHidden, int orderId) {
         this.productId = productId;
         this.productName = productName;
         this.userId = userId;
@@ -33,6 +34,7 @@ public class Review implements Serializable {
         this.variantInfo = variantInfo;
         this.timestamp = timestamp;
         this.isHidden = isHidden;
+        this.orderId = orderId;
     }
 
     public int getId() {
@@ -121,5 +123,13 @@ public class Review implements Serializable {
 
     public void setHidden(boolean hidden) {
         isHidden = hidden;
+    }
+    
+    public int getOrderId() {
+        return orderId;
+    }
+    
+    public void setOrderId(int orderId) {
+        this.orderId = orderId;
     }
 }
