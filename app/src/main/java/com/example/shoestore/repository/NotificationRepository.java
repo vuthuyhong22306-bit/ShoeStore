@@ -354,41 +354,75 @@ public class NotificationRepository {
         });
     }
 
-    public void deleteAllForUser(String userId, String role) {
-        if (userId == null) return;
-        executor.execute(() -> {
-            notificationDao.deleteAllForUser(userId, role != null ? role.toUpperCase() : "CUSTOMER");
+    public interface OnDeleteCompleteListener {
+        void onSuccess();
+        void onError(String error);
+    }
 
-            // Remove user's notifications from Firebase Realtime Database
-            DatabaseReference notifRef = FirebaseDatabase.getInstance().getReference("notifications");
-            notifRef.addListenerForSingleValueEvent(new ValueEventListener() {
-                @Override
-                public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    for (DataSnapshot child : snapshot.getChildren()) {
-                        try {
+    public void deleteAllForUser(String userId, String role, OnDeleteCompleteListener listener) {
+        if (userId == null) {
+            if (listener != null) listener.onError("User ID is null");
+            return;
+        }
+
+        DatabaseReference notifRef = FirebaseDatabase.getInstance().getReference("notifications");
+        notifRef.addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                executor.execute(() -> {
+                    try {
+                        List<String> idsToDelete = new ArrayList<>();
+                        for (DataSnapshot child : snapshot.getChildren()) {
                             NotificationItem item = child.getValue(NotificationItem.class);
                             if (item != null && matchesUserOrRole(item, userId, role)) {
-                                deletedNotificationIds.add(item.getId());
-                                try {
-                                    deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(item.getId(), userId, System.currentTimeMillis()));
-                                } catch (Exception ignored) {}
-
-                                child.getRef().removeValue();
-
-                                try {
-                                    FirebaseFirestore.getInstance()
-                                            .collection("notifications")
-                                            .document(item.getId())
-                                            .delete();
-                                } catch (Exception ignored) {}
+                                idsToDelete.add(item.getId());
                             }
-                        } catch (Exception ignored) {}
-                    }
-                }
+                        }
 
-                @Override
-                public void onCancelled(@NonNull DatabaseError error) {}
-            });
+                        List<NotificationItem> localItems = notificationDao.getNotificationsForUserSync(userId, role != null ? role.toUpperCase() : "CUSTOMER");
+                        if (localItems != null) {
+                            for (NotificationItem item : localItems) {
+                                if (!idsToDelete.contains(item.getId())) {
+                                    idsToDelete.add(item.getId());
+                                }
+                            }
+                        }
+
+                        for (String id : idsToDelete) {
+                            deletedNotificationIds.add(id);
+                            try {
+                                deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(id, userId, System.currentTimeMillis()));
+                            } catch (Exception ignored) {}
+
+                            notifRef.child(id).removeValue();
+
+                            try {
+                                FirebaseFirestore.getInstance()
+                                        .collection("notifications")
+                                        .document(id)
+                                        .delete();
+                            } catch (Exception ignored) {}
+                        }
+
+                        notificationDao.deleteAllForUser(userId, role != null ? role.toUpperCase() : "CUSTOMER");
+
+                        if (listener != null) {
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(listener::onSuccess);
+                        }
+                    } catch (Exception e) {
+                        if (listener != null) {
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> listener.onError(e.getMessage()));
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                if (listener != null) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> listener.onError(error.getMessage()));
+                }
+            }
         });
     }
 }

@@ -84,10 +84,24 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
             btnDeleteAll.setOnClickListener(v -> {
                 new AlertDialog.Builder(this)
                         .setTitle("Xóa tất cả thông báo")
-                        .setMessage("Bạn có chắc chắn muốn xóa tất cả thông báo không?")
-                        .setPositiveButton("Xóa tất cả", (dialog, which) -> {
-                            notificationRepository.deleteAllForUser(currentUserId, currentRole);
-                            Toast.makeText(this, "Đã xóa tất cả thông báo", Toast.LENGTH_SHORT).show();
+                        .setMessage("Bạn có chắc muốn xóa tất cả thông báo?")
+                        .setPositiveButton("Xóa", (dialog, which) -> {
+                            btnDeleteAll.setEnabled(false);
+                            if (btnMarkAllRead != null) btnMarkAllRead.setEnabled(false);
+                            
+                            notificationRepository.deleteAllForUser(currentUserId, currentRole, new NotificationRepository.OnDeleteCompleteListener() {
+                                @Override
+                                public void onSuccess() {
+                                    Toast.makeText(NotificationActivity.this, "Đã xóa tất cả thông báo", Toast.LENGTH_SHORT).show();
+                                }
+
+                                @Override
+                                public void onError(String error) {
+                                    if (btnDeleteAll != null) btnDeleteAll.setEnabled(true);
+                                    if (btnMarkAllRead != null) btnMarkAllRead.setEnabled(true);
+                                    Snackbar.make(findViewById(android.R.id.content), "Xóa thất bại: " + error, Snackbar.LENGTH_SHORT).show();
+                                }
+                            });
                         })
                         .setNegativeButton("Hủy", null)
                         .show();
@@ -99,10 +113,28 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
                 adapter.setNotifications(notifications);
                 if (rvNotifications != null) rvNotifications.setVisibility(View.VISIBLE);
                 if (layoutEmpty != null) layoutEmpty.setVisibility(View.GONE);
+                
+                if (btnDeleteAll != null) {
+                    btnDeleteAll.setEnabled(true);
+                    btnDeleteAll.setAlpha(1.0f);
+                }
+                if (btnMarkAllRead != null) {
+                    btnMarkAllRead.setEnabled(true);
+                    btnMarkAllRead.setAlpha(1.0f);
+                }
             } else {
                 adapter.setNotifications(null);
                 if (rvNotifications != null) rvNotifications.setVisibility(View.GONE);
                 if (layoutEmpty != null) layoutEmpty.setVisibility(View.VISIBLE);
+                
+                if (btnDeleteAll != null) {
+                    btnDeleteAll.setEnabled(false);
+                    btnDeleteAll.setAlpha(0.5f);
+                }
+                if (btnMarkAllRead != null) {
+                    btnMarkAllRead.setEnabled(false);
+                    btnMarkAllRead.setAlpha(0.5f);
+                }
             }
         });
     }
