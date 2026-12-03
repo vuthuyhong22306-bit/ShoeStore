@@ -156,7 +156,7 @@ public class CustomerReviewsActivity extends AppCompatActivity {
         @NonNull
         @Override
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_admin_review, parent, false);
+            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_customer_review, parent, false);
             return new ViewHolder(view);
         }
 
@@ -176,8 +176,8 @@ public class CustomerReviewsActivity extends AppCompatActivity {
             TextView tvRatingStars;
             TextView tvReviewComment;
             TextView tvVariantInfo;
-            android.widget.Button btnToggleHide;
-            android.widget.Button btnDeleteReview;
+            TextView btnToggleHide;
+            TextView btnDeleteReview;
 
             ViewHolder(View itemView) {
                 super(itemView);
@@ -189,9 +189,6 @@ public class CustomerReviewsActivity extends AppCompatActivity {
                 btnDeleteReview = itemView.findViewById(R.id.btnDeleteReview);
                 
                 if (btnToggleHide != null) {
-                    btnToggleHide.setVisibility(View.VISIBLE);
-                    btnToggleHide.setText("Sửa");
-                    btnToggleHide.setBackgroundResource(R.drawable.bg_button_outline_pill);
                     btnToggleHide.setOnClickListener(v -> {
                         int pos = getBindingAdapterPosition();
                         if (pos != RecyclerView.NO_POSITION) {
@@ -200,8 +197,6 @@ public class CustomerReviewsActivity extends AppCompatActivity {
                     });
                 }
                 if (btnDeleteReview != null) {
-                    btnDeleteReview.setVisibility(View.VISIBLE);
-                    btnDeleteReview.setText("Xóa");
                     btnDeleteReview.setOnClickListener(v -> {
                         int pos = getBindingAdapterPosition();
                         if (pos != RecyclerView.NO_POSITION) {
@@ -218,8 +213,14 @@ public class CustomerReviewsActivity extends AppCompatActivity {
                 if (tvRatingStars != null) {
                     int stars = Math.round(r.getRating());
                     StringBuilder sb = new StringBuilder();
-                    for (int i = 0; i < stars; i++) sb.append("★");
-                    tvRatingStars.setText(sb.toString());
+                    for (int i = 0; i < 5; i++) {
+                        if (i < stars) {
+                            sb.append("<font color='#FFB300'>★</font>");
+                        } else {
+                            sb.append("<font color='#E0E0E0'>★</font>");
+                        }
+                    }
+                    tvRatingStars.setText(android.text.Html.fromHtml(sb.toString(), android.text.Html.FROM_HTML_MODE_COMPACT));
                 }
                 if (tvReviewComment != null) {
                     tvReviewComment.setText(r.getComment() != null ? r.getComment() : "");
@@ -227,9 +228,7 @@ public class CustomerReviewsActivity extends AppCompatActivity {
                 if (tvVariantInfo != null) {
                     SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault());
                     String dateStr = r.getTimestamp() > 0 ? sdf.format(new Date(r.getTimestamp())) : "";
-                    String varStr = r.getVariantInfo() != null ? r.getVariantInfo() : "";
-                    String info = (!varStr.isEmpty() ? varStr + " · " : "") + dateStr;
-                    tvVariantInfo.setText(info);
+                    tvVariantInfo.setText(dateStr);
                 }
             }
         }
