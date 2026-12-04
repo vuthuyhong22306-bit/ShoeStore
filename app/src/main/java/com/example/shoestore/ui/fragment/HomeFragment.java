@@ -22,6 +22,7 @@ import com.example.shoestore.model.Category;
 import com.example.shoestore.model.Product;
 import com.example.shoestore.repository.FavoriteRepository;
 import com.example.shoestore.repository.NotificationRepository;
+import com.example.shoestore.ui.activity.LoginActivity;
 import com.example.shoestore.ui.activity.NotificationActivity;
 import com.example.shoestore.ui.activity.ProductDetailActivity;
 import com.example.shoestore.ui.adapter.BannerAdapter;
@@ -76,19 +77,19 @@ public class HomeFragment extends Fragment implements ProductAdapter.OnProductCl
         adapter = new ProductAdapter(this);
         adapter.setFavoriteClickListener((product, isFavorite) -> {
             if (!SharedPrefManager.getInstance(requireContext()).isLoggedIn()) {
+                com.example.shoestore.utils.GuestDataManager.getInstance(requireContext())
+                        .savePendingAction("MAIN", "TOGGLE_FAVORITE", product.getId(), "", "", 1, 0);
                 android.widget.Toast.makeText(requireContext(), R.string.msg_please_login, android.widget.Toast.LENGTH_SHORT).show();
+                Intent intent = new Intent(getContext(), LoginActivity.class);
+                startActivity(intent);
                 return;
             }
             favoriteRepository.toggleFavorite(userId, product.getId());
         });
 
-        if (SharedPrefManager.getInstance(requireContext()).isLoggedIn() && userId > 0) {
-            favoriteRepository.getFavoriteProductIds(userId).observe(getViewLifecycleOwner(), favIds -> {
-                adapter.setFavoriteProductIds(favIds != null ? favIds : new ArrayList<>());
-            });
-        } else {
-            adapter.setFavoriteProductIds(new ArrayList<>());
-        }
+        favoriteRepository.getFavoriteProductIds(userId).observe(getViewLifecycleOwner(), favIds -> {
+            adapter.setFavoriteProductIds(favIds != null ? favIds : new ArrayList<>());
+        });
 
         if (rvProducts != null) rvProducts.setAdapter(adapter);
         if (viewPagerBanner != null) viewPagerBanner.setAdapter(new BannerAdapter());
@@ -98,25 +99,38 @@ public class HomeFragment extends Fragment implements ProductAdapter.OnProductCl
 
         if (btnNotif != null) {
             btnNotif.setOnClickListener(v -> {
+                boolean isLoggedIn = SharedPrefManager.getInstance(requireContext()).isLoggedIn();
+                if (!isLoggedIn) {
+                    android.widget.Toast.makeText(requireContext(), R.string.msg_please_login, android.widget.Toast.LENGTH_SHORT).show();
+                    Intent intent = new Intent(getContext(), LoginActivity.class);
+                    intent.putExtra(LoginActivity.EXTRA_TARGET_ACTION, "NOTIFICATIONS");
+                    startActivity(intent);
+                    return;
+                }
                 Intent intent = new Intent(getContext(), NotificationActivity.class);
                 startActivity(intent);
             });
         }
 
-        NotificationRepository notificationRepository = new NotificationRepository(requireActivity().getApplication());
-        String currentUserIdStr = String.valueOf(userId);
-        String currentRoleStr = SharedPrefManager.getInstance(requireContext()).getUserRole();
+        boolean isLoggedIn = SharedPrefManager.getInstance(requireContext()).isLoggedIn();
+        if (isLoggedIn && userId > 0) {
+            NotificationRepository notificationRepository = new NotificationRepository(requireActivity().getApplication());
+            String currentUserIdStr = String.valueOf(userId);
+            String currentRoleStr = SharedPrefManager.getInstance(requireContext()).getUserRole();
 
-        notificationRepository.getUnreadCountForUser(currentUserIdStr, currentRoleStr).observe(getViewLifecycleOwner(), unreadCount -> {
-            if (tvNotifBadge != null) {
-                if (unreadCount != null && unreadCount > 0) {
-                    tvNotifBadge.setText(String.valueOf(unreadCount));
-                    tvNotifBadge.setVisibility(View.VISIBLE);
-                } else {
-                    tvNotifBadge.setVisibility(View.GONE);
+            notificationRepository.getUnreadCountForUser(currentUserIdStr, currentRoleStr).observe(getViewLifecycleOwner(), unreadCount -> {
+                if (tvNotifBadge != null) {
+                    if (unreadCount != null && unreadCount > 0) {
+                        tvNotifBadge.setText(String.valueOf(unreadCount));
+                        tvNotifBadge.setVisibility(View.VISIBLE);
+                    } else {
+                        tvNotifBadge.setVisibility(View.GONE);
+                    }
                 }
-            }
-        });
+            });
+        } else if (tvNotifBadge != null) {
+            tvNotifBadge.setVisibility(View.GONE);
+        }
 
         viewModel.getAllCategories().observe(getViewLifecycleOwner(), categories -> {
             if (categories == null || chipGroupCategories == null) return;

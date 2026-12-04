@@ -16,6 +16,7 @@ import com.example.shoestore.R;
 import com.example.shoestore.databinding.FragmentAccountBinding;
 import com.example.shoestore.model.User;
 import com.example.shoestore.repository.UserRepository;
+import com.example.shoestore.repository.NotificationRepository;
 import com.example.shoestore.ui.activity.LoginActivity;
 import com.example.shoestore.utils.SharedPrefManager;
 import com.google.firebase.auth.FirebaseAuth;
@@ -27,6 +28,7 @@ import java.util.Locale;
 public class AccountFragment extends Fragment {
     private FragmentAccountBinding binding;
     private UserRepository userRepository;
+    private NotificationRepository notificationRepository;
     private User currentUser;
 
     @Nullable
@@ -41,8 +43,10 @@ public class AccountFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
 
         userRepository = new UserRepository(requireActivity().getApplication());
+        notificationRepository = new NotificationRepository(requireActivity().getApplication());
         SharedPrefManager pref = SharedPrefManager.getInstance(requireContext());
         int userId = pref.getUserId();
+        String role = pref.getUserRole();
 
         // 1. Immediately render header from SharedPrefManager (eliminates placeholder text)
         String prefName = pref.getUserName();
@@ -50,7 +54,25 @@ public class AccountFragment extends Fragment {
         String prefPhone = pref.getUserPhone();
         updateUserInfo(prefName, prefEmail, prefPhone);
 
-        // 2. Observe Room DB
+        // 2. Observe Unread Notifications Count
+        if (userId > 0) {
+            notificationRepository.getUnreadCountForUser(String.valueOf(userId), role).observe(getViewLifecycleOwner(), unreadCount -> {
+                if (binding != null && binding.tvNotificationBadge != null) {
+                    if (unreadCount != null && unreadCount > 0) {
+                        binding.tvNotificationBadge.setVisibility(View.VISIBLE);
+                        if (unreadCount > 99) {
+                            binding.tvNotificationBadge.setText("99+");
+                        } else {
+                            binding.tvNotificationBadge.setText(String.valueOf(unreadCount));
+                        }
+                    } else {
+                        binding.tvNotificationBadge.setVisibility(View.GONE);
+                    }
+                }
+            });
+        }
+
+        // 3. Observe Room DB
         userRepository.getUserById(userId).observe(getViewLifecycleOwner(), user -> {
             if (user != null && isAdded() && binding != null) {
                 currentUser = user;
@@ -134,39 +156,55 @@ public class AccountFragment extends Fragment {
             startActivity(intent);
         });
 
-        binding.menuChangePassword.setOnClickListener(v ->
-            Toast.makeText(requireContext(), "Đổi mật khẩu", Toast.LENGTH_SHORT).show()
-        );
+        binding.menuChangePassword.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.ChangePasswordActivity.class);
+            startActivity(intent);
+        });
 
         binding.menuAddressBook.setOnClickListener(v -> {
             Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.AddressListActivity.class);
             startActivity(intent);
         });
 
-        binding.menuDiscounts.setOnClickListener(v ->
-            Toast.makeText(requireContext(), "Mã giảm giá", Toast.LENGTH_SHORT).show()
-        );
-
-        binding.menuNotifications.setOnClickListener(v ->
-            Toast.makeText(requireContext(), "Thông báo", Toast.LENGTH_SHORT).show()
-        );
-
-        binding.menuReturns.setOnClickListener(v -> {
-            try {
-                Navigation.findNavController(rootView).navigate(R.id.nav_orders);
-            } catch (Exception e) {
-                Toast.makeText(requireContext(), "Quản lý trả hàng", Toast.LENGTH_SHORT).show();
-            }
+        binding.menuDiscounts.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.CustomerDiscountsActivity.class);
+            startActivity(intent);
         });
 
-        binding.menuReviews.setOnClickListener(v ->
-            Toast.makeText(requireContext(), "Đánh giá của tôi", Toast.LENGTH_SHORT).show()
-        );
+        binding.menuNotifications.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.NotificationActivity.class);
+            startActivity(intent);
+        });
+
+        binding.menuReturns.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.CustomerReturnsActivity.class);
+            startActivity(intent);
+        });
+
+        binding.menuReviews.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.CustomerReviewsActivity.class);
+            startActivity(intent);
+        });
 
         binding.btnLogout.setOnClickListener(v -> {
-            FirebaseAuth.getInstance().signOut();
+            int userId = SharedPrefManager.getInstance(requireContext()).getUserId();
+
+            try {
+                FirebaseAuth.getInstance().signOut();
+            } catch (Exception ignored) {}
+
             SharedPrefManager.getInstance(requireContext()).logout();
-            Intent intent = new Intent(requireContext(), LoginActivity.class);
+            com.example.shoestore.utils.GuestDataManager.getInstance(requireContext()).clearAllGuestData();
+
+            com.example.shoestore.database.AppDatabase.databaseWriteExecutor.execute(() -> {
+                com.example.shoestore.database.AppDatabase db = com.example.shoestore.database.AppDatabase.getDatabase(requireContext().getApplicationContext());
+                if (userId > 0) {
+                    db.cartItemDao().clearCart(userId);
+                }
+            });
+
+            Toast.makeText(requireContext(), "Đã đăng xuất!", Toast.LENGTH_SHORT).show();
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.CustomerMainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             startActivity(intent);
         });

@@ -67,6 +67,14 @@ public class ReviewRepository {
         return reviewDao.getReviewsByProduct(productId);
     }
 
+    public LiveData<List<Review>> getReviewsByUser(int userId) {
+        return reviewDao.getReviewsByUser(userId);
+    }
+    
+    public LiveData<Review> getReviewForOrderItem(int userId, int productId, int orderId) {
+        return reviewDao.getReviewForOrderItem(userId, productId, orderId);
+    }
+
     public void insertReview(Review review) {
         executor.execute(() -> {
             long id = reviewDao.insert(review);

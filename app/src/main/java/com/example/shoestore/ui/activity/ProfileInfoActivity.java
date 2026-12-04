@@ -113,6 +113,9 @@ public class ProfileInfoActivity extends AppCompatActivity {
     }
 
     private void setupListeners() {
+        if (binding.btnBack != null) {
+            binding.btnBack.setOnClickListener(v -> finish());
+        }
         binding.layoutAvatar.setOnClickListener(v ->
                 Toast.makeText(this, "Chức năng đổi ảnh sẽ được cập nhật ở phiên bản sau", Toast.LENGTH_SHORT).show()
         );

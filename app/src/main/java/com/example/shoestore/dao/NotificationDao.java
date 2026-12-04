@@ -21,7 +21,10 @@ public interface NotificationDao {
     @Query("SELECT * FROM notifications WHERE (targetUserId = :userId OR targetRole = :role OR targetRole = 'ALL' OR targetUserId = 'ALL') ORDER BY timestamp DESC")
     LiveData<List<NotificationItem>> getNotificationsForUser(String userId, String role);
 
-    @Query("SELECT COUNT(*) FROM notifications WHERE (targetUserId = :userId OR targetRole = :role OR targetRole = 'ALL' OR targetUserId = 'ALL') AND read = 0")
+    @Query("SELECT * FROM notifications WHERE (targetUserId = :userId OR targetRole = :role OR targetRole = 'ALL' OR targetUserId = 'ALL')")
+    List<NotificationItem> getNotificationsForUserSync(String userId, String role);
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE ((:role = 'CUSTOMER' AND targetUserId = :userId AND targetUserId != '' AND targetUserId != 'ALL') OR (:role != 'CUSTOMER' AND (targetUserId = :userId OR targetRole = :role OR targetRole = 'ALL'))) AND read = 0")
     LiveData<Integer> getUnreadCountForUser(String userId, String role);
 
     @Query("UPDATE notifications SET read = 1 WHERE id = :id")
@@ -32,6 +35,9 @@ public interface NotificationDao {
 
     @Query("DELETE FROM notifications WHERE id = :id")
     void deleteNotification(String id);
+
+    @Query("DELETE FROM notifications WHERE (targetUserId = :userId OR targetRole = :role)")
+    void deleteAllForUser(String userId, String role);
 
     @Query("DELETE FROM notifications")
     void deleteAll();

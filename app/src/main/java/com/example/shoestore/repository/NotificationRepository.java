@@ -35,15 +35,29 @@ import java.util.concurrent.ExecutorService;
 public class NotificationRepository {
     private static final String TAG = "NotificationRepository";
     private final NotificationDao notificationDao;
+    private final com.example.shoestore.dao.DeletedNotificationDao deletedNotificationDao;
     private final ExecutorService executor;
     private final Context context;
     private static final Set<String> shownNotificationIds = new HashSet<>();
+    private static final Set<String> deletedNotificationIds = new HashSet<>();
 
     public NotificationRepository(Application application) {
         this.context = application.getApplicationContext();
         AppDatabase db = AppDatabase.getDatabase(application);
         this.notificationDao = db.notificationDao();
+        this.deletedNotificationDao = db.deletedNotificationDao();
         this.executor = AppDatabase.databaseWriteExecutor;
+
+        executor.execute(() -> {
+            try {
+                List<String> persistedDeletedIds = deletedNotificationDao.getAllDeletedIdsSync();
+                if (persistedDeletedIds != null) {
+                    deletedNotificationIds.addAll(persistedDeletedIds);
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Error loading deleted IDs: " + e.getMessage());
+            }
+        });
 
         initFirebaseSync();
     }
@@ -67,6 +81,11 @@ public class NotificationRepository {
                                 if (item.getId() == null || item.getId().isEmpty()) {
                                     item.setId(child.getKey() != null ? child.getKey() : String.valueOf(System.currentTimeMillis()));
                                 }
+
+                                if (deletedNotificationIds.contains(item.getId())) {
+                                    continue;
+                                }
+
                                 syncedList.add(item);
 
                                 // Check if notification is for current user/role and unread -> trigger Android System Notification!
@@ -130,14 +149,24 @@ public class NotificationRepository {
         String tUser = item.getTargetUserId();
         String tRole = item.getTargetRole();
 
-        if ("ALL".equalsIgnoreCase(tRole) || "ALL".equalsIgnoreCase(tUser)) return true;
-
-        if (tUser != null && !tUser.isEmpty() && tUser.equalsIgnoreCase(userId)) {
-            return true;
+        // Guest check: if userId <= 0 or "-1", guest gets NO private notifications
+        if (userId == null || userId.equals("-1") || userId.equals("0")) {
+            return false;
         }
 
-        if (tRole != null && !tRole.isEmpty() && tRole.equalsIgnoreCase(role)) {
-            return true;
+        // Customer rule: Customer ONLY sees notifications targeted to their exact userId
+        if ("CUSTOMER".equalsIgnoreCase(role)) {
+            return tUser != null && !tUser.isEmpty() && tUser.equalsIgnoreCase(userId);
+        }
+
+        // Staff rule: Staff sees notifications for STAFF role or targeted to their userId
+        if ("STAFF".equalsIgnoreCase(role) || "EMPLOYEE".equalsIgnoreCase(role)) {
+            return "STAFF".equalsIgnoreCase(tRole) || "EMPLOYEE".equalsIgnoreCase(tRole) || (tUser != null && tUser.equalsIgnoreCase(userId));
+        }
+
+        // Admin rule: Admin sees ADMIN or ALL notifications
+        if ("ADMIN".equalsIgnoreCase(role)) {
+            return "ADMIN".equalsIgnoreCase(tRole) || "ALL".equalsIgnoreCase(tRole) || "ALL".equalsIgnoreCase(tUser) || (tUser != null && tUser.equalsIgnoreCase(userId));
         }
 
         return false;
@@ -298,12 +327,102 @@ public class NotificationRepository {
     }
 
     public void deleteNotification(String id) {
+        if (id == null) return;
+        deletedNotificationIds.add(id);
         executor.execute(() -> {
+            try {
+                deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(id, "", System.currentTimeMillis()));
+            } catch (Exception ignored) {}
+
             notificationDao.deleteNotification(id);
+
+            // Delete from Firebase Realtime Database
             FirebaseDatabase.getInstance()
                     .getReference("notifications")
                     .child(id)
                     .removeValue();
+
+            // Delete from Cloud Firestore
+            try {
+                FirebaseFirestore.getInstance()
+                        .collection("notifications")
+                        .document(id)
+                        .delete();
+            } catch (Exception e) {
+                Log.e(TAG, "Error deleting notification from Firestore: " + e.getMessage());
+            }
+        });
+    }
+
+    public interface OnDeleteCompleteListener {
+        void onSuccess();
+        void onError(String error);
+    }
+
+    public void deleteAllForUser(String userId, String role, OnDeleteCompleteListener listener) {
+        if (userId == null) {
+            if (listener != null) listener.onError("User ID is null");
+            return;
+        }
+
+        DatabaseReference notifRef = FirebaseDatabase.getInstance().getReference("notifications");
+        notifRef.addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                executor.execute(() -> {
+                    try {
+                        List<String> idsToDelete = new ArrayList<>();
+                        for (DataSnapshot child : snapshot.getChildren()) {
+                            NotificationItem item = child.getValue(NotificationItem.class);
+                            if (item != null && matchesUserOrRole(item, userId, role)) {
+                                idsToDelete.add(item.getId());
+                            }
+                        }
+
+                        List<NotificationItem> localItems = notificationDao.getNotificationsForUserSync(userId, role != null ? role.toUpperCase() : "CUSTOMER");
+                        if (localItems != null) {
+                            for (NotificationItem item : localItems) {
+                                if (!idsToDelete.contains(item.getId())) {
+                                    idsToDelete.add(item.getId());
+                                }
+                            }
+                        }
+
+                        for (String id : idsToDelete) {
+                            deletedNotificationIds.add(id);
+                            try {
+                                deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(id, userId, System.currentTimeMillis()));
+                            } catch (Exception ignored) {}
+
+                            notifRef.child(id).removeValue();
+
+                            try {
+                                FirebaseFirestore.getInstance()
+                                        .collection("notifications")
+                                        .document(id)
+                                        .delete();
+                            } catch (Exception ignored) {}
+                        }
+
+                        notificationDao.deleteAllForUser(userId, role != null ? role.toUpperCase() : "CUSTOMER");
+
+                        if (listener != null) {
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(listener::onSuccess);
+                        }
+                    } catch (Exception e) {
+                        if (listener != null) {
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> listener.onError(e.getMessage()));
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                if (listener != null) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> listener.onError(error.getMessage()));
+                }
+            }
         });
     }
 }

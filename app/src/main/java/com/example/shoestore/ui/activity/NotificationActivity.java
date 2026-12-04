@@ -13,6 +13,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.ItemTouchHelper;
@@ -35,14 +36,26 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
     private View layoutEmpty;
     private ImageView btnBack;
     private TextView btnMarkAllRead;
+    private TextView btnDeleteAll;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (!SharedPrefManager.getInstance(this).isLoggedIn()) {
+            Toast.makeText(this, "Vui lòng đăng nhập để xem thông báo", Toast.LENGTH_SHORT).show();
+            Intent intent = new Intent(this, LoginActivity.class);
+            intent.putExtra(LoginActivity.EXTRA_TARGET_ACTION, "NOTIFICATIONS");
+            startActivity(intent);
+            finish();
+            return;
+        }
+
         setContentView(R.layout.activity_notification);
 
         btnBack = findViewById(R.id.btnBack);
         btnMarkAllRead = findViewById(R.id.btnMarkAllRead);
+        btnDeleteAll = findViewById(R.id.btnDeleteAll);
         rvNotifications = findViewById(R.id.rvNotifications);
         layoutEmpty = findViewById(R.id.layoutEmpty);
 
@@ -67,15 +80,61 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
             });
         }
 
+        if (btnDeleteAll != null) {
+            btnDeleteAll.setOnClickListener(v -> {
+                new AlertDialog.Builder(this)
+                        .setTitle("Xóa tất cả thông báo")
+                        .setMessage("Bạn có chắc muốn xóa tất cả thông báo?")
+                        .setPositiveButton("Xóa", (dialog, which) -> {
+                            btnDeleteAll.setEnabled(false);
+                            if (btnMarkAllRead != null) btnMarkAllRead.setEnabled(false);
+                            
+                            notificationRepository.deleteAllForUser(currentUserId, currentRole, new NotificationRepository.OnDeleteCompleteListener() {
+                                @Override
+                                public void onSuccess() {
+                                    Toast.makeText(NotificationActivity.this, "Đã xóa tất cả thông báo", Toast.LENGTH_SHORT).show();
+                                }
+
+                                @Override
+                                public void onError(String error) {
+                                    if (btnDeleteAll != null) btnDeleteAll.setEnabled(true);
+                                    if (btnMarkAllRead != null) btnMarkAllRead.setEnabled(true);
+                                    Snackbar.make(findViewById(android.R.id.content), "Xóa thất bại: " + error, Snackbar.LENGTH_SHORT).show();
+                                }
+                            });
+                        })
+                        .setNegativeButton("Hủy", null)
+                        .show();
+            });
+        }
+
         notificationRepository.getNotificationsForUser(currentUserId, currentRole).observe(this, notifications -> {
             if (notifications != null && !notifications.isEmpty()) {
                 adapter.setNotifications(notifications);
                 if (rvNotifications != null) rvNotifications.setVisibility(View.VISIBLE);
                 if (layoutEmpty != null) layoutEmpty.setVisibility(View.GONE);
+                
+                if (btnDeleteAll != null) {
+                    btnDeleteAll.setEnabled(true);
+                    btnDeleteAll.setAlpha(1.0f);
+                }
+                if (btnMarkAllRead != null) {
+                    btnMarkAllRead.setEnabled(true);
+                    btnMarkAllRead.setAlpha(1.0f);
+                }
             } else {
                 adapter.setNotifications(null);
                 if (rvNotifications != null) rvNotifications.setVisibility(View.GONE);
                 if (layoutEmpty != null) layoutEmpty.setVisibility(View.VISIBLE);
+                
+                if (btnDeleteAll != null) {
+                    btnDeleteAll.setEnabled(false);
+                    btnDeleteAll.setAlpha(0.5f);
+                }
+                if (btnMarkAllRead != null) {
+                    btnMarkAllRead.setEnabled(false);
+                    btnMarkAllRead.setAlpha(0.5f);
+                }
             }
         });
     }
