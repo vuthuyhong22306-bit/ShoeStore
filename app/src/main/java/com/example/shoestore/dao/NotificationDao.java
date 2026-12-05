@@ -22,6 +22,10 @@ public interface NotificationDao {
     LiveData<List<NotificationItem>> getNotificationsForUser(String userId, String role);
 
     @Query("SELECT COUNT(*) FROM notifications WHERE ((:role = 'CUSTOMER' AND targetUserId = :userId AND targetUserId IS NOT NULL AND targetUserId != '' AND targetUserId != '0' AND targetUserId != '-1' AND targetUserId != 'ALL') OR (:role != 'CUSTOMER' AND (targetUserId = :userId OR targetRole = :role OR targetRole = 'ALL'))) AND read = 0")
+    @Query("SELECT * FROM notifications WHERE (targetUserId = :userId OR targetRole = :role OR targetRole = 'ALL' OR targetUserId = 'ALL')")
+    List<NotificationItem> getNotificationsForUserSync(String userId, String role);
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE ((:role = 'CUSTOMER' AND targetUserId = :userId AND targetUserId != '' AND targetUserId != 'ALL') OR (:role != 'CUSTOMER' AND (targetUserId = :userId OR targetRole = :role OR targetRole = 'ALL'))) AND read = 0")
     LiveData<Integer> getUnreadCountForUser(String userId, String role);
 
     @Query("UPDATE notifications SET read = 1 WHERE id = :id")

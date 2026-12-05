@@ -17,11 +17,29 @@ import java.util.Locale;
 public class OrderDetailAdapter extends RecyclerView.Adapter<OrderDetailAdapter.OrderDetailViewHolder> {
     private List<OrderDetail> details = new ArrayList<>();
     private ProductRepository productRepository;
+    private com.example.shoestore.repository.ReviewRepository reviewRepository;
     private LifecycleOwner lifecycleOwner;
+    private String orderStatus;
+    private int orderId;
+    private int currentUserId;
+    private OnReviewClickListener reviewClickListener;
+
+    public interface OnReviewClickListener {
+        void onReviewClick(OrderDetail detail, String productName);
+    }
 
     public OrderDetailAdapter(ProductRepository productRepository, LifecycleOwner lifecycleOwner) {
         this.productRepository = productRepository;
         this.lifecycleOwner = lifecycleOwner;
+    }
+
+    public void setOrderInfo(int orderId, String orderStatus, int currentUserId, com.example.shoestore.repository.ReviewRepository reviewRepo, OnReviewClickListener listener) {
+        this.orderId = orderId;
+        this.orderStatus = orderStatus;
+        this.currentUserId = currentUserId;
+        this.reviewRepository = reviewRepo;
+        this.reviewClickListener = listener;
+        notifyDataSetChanged();
     }
 
     public void setDetails(List<OrderDetail> details) {
@@ -71,6 +89,29 @@ public class OrderDetailAdapter extends RecyclerView.Adapter<OrderDetailAdapter.
                             .error(android.R.drawable.ic_menu_report_image)
                             .centerCrop()
                             .into(binding.ivProduct);
+                            
+                    if (("Hoàn thành".equalsIgnoreCase(orderStatus) || "Đã giao".equalsIgnoreCase(orderStatus) || "Giao hàng thành công".equalsIgnoreCase(orderStatus)) && reviewRepository != null) {
+                        binding.btnReview.setVisibility(android.view.View.VISIBLE);
+                        reviewRepository.getReviewForOrderItem(currentUserId, detail.getProductId(), orderId).observe(lifecycleOwner, review -> {
+                            if (review != null) {
+                                binding.btnReview.setText("Xem đánh giá");
+                                binding.btnReview.setOnClickListener(null); // Or open review detail
+                                binding.btnReview.setEnabled(false); // simple way to prevent re-review
+                                binding.btnReview.setAlpha(0.5f);
+                            } else {
+                                binding.btnReview.setText("Đánh giá");
+                                binding.btnReview.setEnabled(true);
+                                binding.btnReview.setAlpha(1.0f);
+                                binding.btnReview.setOnClickListener(v -> {
+                                    if (reviewClickListener != null) {
+                                        reviewClickListener.onReviewClick(detail, product.getName());
+                                    }
+                                });
+                            }
+                        });
+                    } else {
+                        binding.btnReview.setVisibility(android.view.View.GONE);
+                    }
                 }
             });
 
