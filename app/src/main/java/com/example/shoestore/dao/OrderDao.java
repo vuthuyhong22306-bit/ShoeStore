@@ -42,6 +42,9 @@ public interface OrderDao {
     @Query("SELECT * FROM orders WHERE id = :id")
     LiveData<Order> getOrderById(int id);
 
+    @Query("SELECT * FROM orders WHERE id = :id LIMIT 1")
+    Order getOrderByIdDirect(int id);
+
     @Query("SELECT SUM(totalAmount) FROM orders WHERE status = 'Đã hoàn thành'")
     LiveData<Double> getTotalRevenue();
 
