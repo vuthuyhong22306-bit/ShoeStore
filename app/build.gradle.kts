@@ -68,6 +68,7 @@ dependencies {
     implementation(libs.navigation.ui)
 
     implementation("com.google.code.gson:gson:2.10.1")
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.ext.junit)

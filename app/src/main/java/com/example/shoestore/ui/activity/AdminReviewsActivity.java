@@ -75,9 +75,9 @@ public class AdminReviewsActivity extends AppCompatActivity {
         int pId1 = productList.get(0).getId();
         int pId2 = productList.size() > 1 ? productList.get(1).getId() : pId1;
 
-        Review r1 = new Review(pId1, "Sneaker Runner 01", 101, "Nguyễn Văn A", 5.0f, "Giày đẹp, đi êm, đúng size.", "Size 42 · Đen", System.currentTimeMillis() - 86400000, false);
-        Review r2 = new Review(pId1, "Sneaker Runner 01", 102, "Trần Thị B", 2.0f, "[Nội dung đánh giá không phù hợp]", "Size 40 · Đỏ", System.currentTimeMillis() - 172800000, true);
-        Review r3 = new Review(pId1, "Sneaker Runner 01", 103, "Lê Văn C", 4.0f, "Giao hàng nhanh, chất lượng ổn.", "Size 41 · Trắng", System.currentTimeMillis() - 259200000, false);
+        Review r1 = new Review(pId1, "Sneaker Runner 01", 101, "Nguyễn Văn A", 5.0f, "Giày đẹp, đi êm, đúng size.", "Size 42 · Đen", System.currentTimeMillis() - 86400000, false, 0);
+        Review r2 = new Review(pId1, "Sneaker Runner 01", 102, "Trần Thị B", 2.0f, "[Nội dung đánh giá không phù hợp]", "Size 40 · Đỏ", System.currentTimeMillis() - 172800000, true, 0);
+        Review r3 = new Review(pId1, "Sneaker Runner 01", 103, "Lê Văn C", 4.0f, "Giao hàng nhanh, chất lượng ổn.", "Size 41 · Trắng", System.currentTimeMillis() - 259200000, false, 0);
 
         reviewRepository.insertReview(r1);
         reviewRepository.insertReview(r2);

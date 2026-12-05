@@ -18,6 +18,11 @@ public class Order {
     private long orderDate;
     private String status; // Chờ xác nhận, Đang giao, Đã hoàn thành, Đã hủy
     private String note;   // Ghi chú phụ (VD: Trả hàng: Đã hoàn tiền)
+    
+    private boolean isReviewed;
+    private long reviewedAt;
+    private float rating;
+    private String reviewComment;
 
     @Ignore
     private String shippingMethod;
@@ -64,6 +69,15 @@ public class Order {
     public void setStatus(String status) { this.status = status; }
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }
+
+    public boolean isReviewed() { return isReviewed; }
+    public void setReviewed(boolean reviewed) { isReviewed = reviewed; }
+    public long getReviewedAt() { return reviewedAt; }
+    public void setReviewedAt(long reviewedAt) { this.reviewedAt = reviewedAt; }
+    public float getRating() { return rating; }
+    public void setRating(float rating) { this.rating = rating; }
+    public String getReviewComment() { return reviewComment; }
+    public void setReviewComment(String reviewComment) { this.reviewComment = reviewComment; }
 
     public String getShippingMethod() { return shippingMethod; }
     public void setShippingMethod(String shippingMethod) { this.shippingMethod = shippingMethod; }

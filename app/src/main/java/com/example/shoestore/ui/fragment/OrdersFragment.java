@@ -133,13 +133,39 @@ public class OrdersFragment extends Fragment implements OrderAdapter.OnOrderActi
         if (getContext() == null) return;
         View dialogView = LayoutInflater.from(getContext()).inflate(R.layout.dialog_review, null);
         RatingBar ratingBar = dialogView.findViewById(R.id.ratingBar);
+        EditText etComment = dialogView.findViewById(R.id.etComment);
 
         new AlertDialog.Builder(getContext())
                 .setTitle("Đánh giá đơn hàng #DH" + String.format("%04d", order.getId()))
                 .setView(dialogView)
                 .setPositiveButton("Gửi đánh giá", (dialog, which) -> {
                     float rating = ratingBar != null ? ratingBar.getRating() : 5;
-                    Toast.makeText(getContext(), "Cảm ơn bạn đã đánh giá " + (int) rating + " sao!", Toast.LENGTH_SHORT).show();
+                    String comment = etComment != null ? etComment.getText().toString().trim() : "";
+                    
+                    order.setReviewed(true);
+                    order.setReviewedAt(System.currentTimeMillis());
+                    order.setRating(rating);
+                    order.setReviewComment(comment);
+                    orderRepository.updateOrder(order);
+                    
+                    com.example.shoestore.model.Review review = new com.example.shoestore.model.Review(
+                            0, // Dummy product ID since this is order-level review
+                            "Đơn hàng #DH" + String.format("%04d", order.getId()), 
+                            order.getUserId(),
+                            SharedPrefManager.getInstance(getContext()).getUserName(),
+                            rating,
+                            comment,
+                            "Đánh giá đơn hàng",
+                            order.getReviewedAt(),
+                            false,
+                            order.getId()
+                    );
+                    if (getActivity() != null) {
+                        new com.example.shoestore.repository.ReviewRepository(getActivity().getApplication()).insertReview(review);
+                    }
+                    
+                    Toast.makeText(getContext(), "Cảm ơn bạn đã đánh giá!", Toast.LENGTH_SHORT).show();
+                    loadOrders(currentStatusFilter);
                 })
                 .setNegativeButton("Hủy", null)
                 .show();

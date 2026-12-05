@@ -16,6 +16,7 @@ import com.example.shoestore.R;
 import com.example.shoestore.databinding.FragmentAccountBinding;
 import com.example.shoestore.model.User;
 import com.example.shoestore.repository.UserRepository;
+import com.example.shoestore.repository.NotificationRepository;
 import com.example.shoestore.ui.activity.LoginActivity;
 import com.example.shoestore.utils.SharedPrefManager;
 import com.google.firebase.auth.FirebaseAuth;
@@ -27,6 +28,7 @@ import java.util.Locale;
 public class AccountFragment extends Fragment {
     private FragmentAccountBinding binding;
     private UserRepository userRepository;
+    private NotificationRepository notificationRepository;
     private User currentUser;
 
     @Nullable
@@ -41,8 +43,10 @@ public class AccountFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
 
         userRepository = new UserRepository(requireActivity().getApplication());
+        notificationRepository = new NotificationRepository(requireActivity().getApplication());
         SharedPrefManager pref = SharedPrefManager.getInstance(requireContext());
         int userId = pref.getUserId();
+        String role = pref.getUserRole();
 
         // 1. Immediately render header from SharedPrefManager (eliminates placeholder text)
         String prefName = pref.getUserName();
@@ -50,7 +54,25 @@ public class AccountFragment extends Fragment {
         String prefPhone = pref.getUserPhone();
         updateUserInfo(prefName, prefEmail, prefPhone);
 
-        // 2. Observe Room DB
+        // 2. Observe Unread Notifications Count
+        if (userId > 0) {
+            notificationRepository.getUnreadCountForUser(String.valueOf(userId), role).observe(getViewLifecycleOwner(), unreadCount -> {
+                if (binding != null && binding.tvNotificationBadge != null) {
+                    if (unreadCount != null && unreadCount > 0) {
+                        binding.tvNotificationBadge.setVisibility(View.VISIBLE);
+                        if (unreadCount > 99) {
+                            binding.tvNotificationBadge.setText("99+");
+                        } else {
+                            binding.tvNotificationBadge.setText(String.valueOf(unreadCount));
+                        }
+                    } else {
+                        binding.tvNotificationBadge.setVisibility(View.GONE);
+                    }
+                }
+            });
+        }
+
+        // 3. Observe Room DB
         userRepository.getUserById(userId).observe(getViewLifecycleOwner(), user -> {
             if (user != null && isAdded() && binding != null) {
                 currentUser = user;

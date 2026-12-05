@@ -30,10 +30,10 @@ public interface OrderDao {
     @Query("SELECT * FROM orders WHERE userId = :userId ORDER BY orderDate DESC")
     LiveData<List<Order>> getOrdersByUser(int userId);
 
-    @Query("SELECT o.*, COALESCE((SELECT SUM(od.quantity) FROM order_details od WHERE od.orderId = o.id), 1) AS itemCount FROM orders o WHERE o.userId = :userId ORDER BY o.orderDate DESC")
+    @Query("SELECT o.*, COALESCE((SELECT SUM(od.quantity) FROM order_details od WHERE od.orderId = o.id), 1) AS itemCount FROM orders o WHERE o.userId = :userId AND (o.isReviewed = 0 OR o.isReviewed IS NULL) ORDER BY o.orderDate DESC")
     LiveData<List<OrderWithCount>> getOrdersWithCountByUser(int userId);
 
-    @Query("SELECT o.*, COALESCE((SELECT SUM(od.quantity) FROM order_details od WHERE od.orderId = o.id), 1) AS itemCount FROM orders o WHERE o.userId = :userId AND o.status = :status ORDER BY o.orderDate DESC")
+    @Query("SELECT o.*, COALESCE((SELECT SUM(od.quantity) FROM order_details od WHERE od.orderId = o.id), 1) AS itemCount FROM orders o WHERE o.userId = :userId AND o.status = :status AND (o.isReviewed = 0 OR o.isReviewed IS NULL) ORDER BY o.orderDate DESC")
     LiveData<List<OrderWithCount>> getOrdersWithCountByUserAndStatus(int userId, String status);
 
     @Query("SELECT o.*, COALESCE((SELECT SUM(od.quantity) FROM order_details od WHERE od.orderId = o.id), 1) AS itemCount FROM orders o WHERE o.userId = :userId AND o.note IS NOT NULL AND o.note != '' ORDER BY o.orderDate DESC")

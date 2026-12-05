@@ -262,6 +262,20 @@ public class OrderRepository {
         return orderDetailDao.getAllOrderDetails();
     }
 
+    public void updateOrder(Order order) {
+        executor.execute(() -> {
+            orderDao.update(order);
+            String orderIdStr = String.valueOf(order.getId());
+            FirebaseDatabase.getInstance().getReference("orders").child(orderIdStr).setValue(order);
+            
+            try {
+                FirebaseFirestore.getInstance().collection("orders").document(orderIdStr).set(order);
+            } catch (Exception e) {
+                Log.e(TAG, "Error updating order in Firestore: " + e.getMessage());
+            }
+        });
+    }
+
     public void updateOrderStatus(Order order) {
         executor.execute(() -> {
             orderDao.update(order);

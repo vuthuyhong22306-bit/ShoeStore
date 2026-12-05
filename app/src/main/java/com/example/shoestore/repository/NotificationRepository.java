@@ -70,8 +70,7 @@ public class NotificationRepository {
             public void onDataChange(@NonNull DataSnapshot snapshot) {
                 executor.execute(() -> {
                     List<NotificationItem> syncedList = new ArrayList<>();
-                    int loggedId = SharedPrefManager.getInstance(context).getUserId();
-                    String currentUserId = String.valueOf(loggedId);
+                    String currentUserId = String.valueOf(SharedPrefManager.getInstance(context).getUserId());
                     String currentRole = SharedPrefManager.getInstance(context).getUserRole();
                     if (currentRole == null) currentRole = "CUSTOMER";
 
@@ -157,12 +156,7 @@ public class NotificationRepository {
 
         // Customer rule: Customer ONLY sees notifications targeted to their exact userId
         if ("CUSTOMER".equalsIgnoreCase(role)) {
-            return tUser != null
-                && !tUser.isEmpty()
-                && !tUser.equals("0")
-                && !tUser.equals("-1")
-                && !tUser.equalsIgnoreCase("ALL")
-                && tUser.equalsIgnoreCase(userId);
+            return tUser != null && !tUser.isEmpty() && tUser.equalsIgnoreCase(userId);
         }
 
         // Staff rule: Staff sees notifications for STAFF role or targeted to their userId
@@ -214,20 +208,10 @@ public class NotificationRepository {
 
     public void sendOrderPlacedNotifications(Order order) {
         if (order == null) return;
-
-        int ownerUserId = order.getUserId();
-        if (ownerUserId <= 0) {
-            try {
-                Order dbOrder = AppDatabase.getDatabase(context).orderDao().getOrderByIdDirect(order.getId());
-                if (dbOrder != null && dbOrder.getUserId() > 0) {
-                    ownerUserId = dbOrder.getUserId();
-                }
-            } catch (Exception ignored) {}
-        }
-
         DecimalFormat df = new DecimalFormat("#,###");
         String priceStr = df.format(order.getTotalAmount()).replace(',', '.') + "đ";
         String customerName = order.getReceiverName() != null ? order.getReceiverName() : "Khách hàng";
+
         long now = System.currentTimeMillis();
 
         // 1. Notification for Staff
@@ -258,36 +242,23 @@ public class NotificationRepository {
         );
         sendNotification(adminNotif);
 
-        // 3. Notification for Customer (ONLY if valid ownerUserId)
-        if (ownerUserId > 0) {
-            NotificationItem customerNotif = new NotificationItem(
-                    "notif_cust_" + order.getId() + "_" + now,
-                    "Đặt hàng thành công!",
-                    "Đơn hàng #DH" + String.format("%04d", order.getId()) + " của bạn đã được khởi tạo thành công với trạng thái: " + order.getStatus() + ".",
-                    order.getId(),
-                    "CUSTOMER",
-                    String.valueOf(ownerUserId),
-                    now,
-                    false,
-                    "ORDER_STATUS"
-            );
-            sendNotification(customerNotif);
-        }
+        // 3. Notification for Customer
+        NotificationItem customerNotif = new NotificationItem(
+                "notif_cust_" + order.getId() + "_" + now,
+                "Đặt hàng thành công!",
+                "Đơn hàng #DH" + String.format("%04d", order.getId()) + " của bạn đã được khởi tạo thành công với trạng thái: " + order.getStatus() + ".",
+                order.getId(),
+                "CUSTOMER",
+                String.valueOf(order.getUserId()),
+                now,
+                false,
+                "ORDER_STATUS"
+        );
+        sendNotification(customerNotif);
     }
 
     public void sendOrderStatusNotification(Order order) {
         if (order == null) return;
-
-        int ownerUserId = order.getUserId();
-        if (ownerUserId <= 0) {
-            try {
-                Order dbOrder = AppDatabase.getDatabase(context).orderDao().getOrderByIdDirect(order.getId());
-                if (dbOrder != null && dbOrder.getUserId() > 0) {
-                    ownerUserId = dbOrder.getUserId();
-                }
-            } catch (Exception ignored) {}
-        }
-
         long now = System.currentTimeMillis();
         String status = order.getStatus() != null ? order.getStatus() : "Cập nhật";
         String orderCode = "#DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId());
@@ -309,21 +280,19 @@ public class NotificationRepository {
             content = "Đơn hàng " + orderCode + " đã chuyển sang trạng thái: " + status + ".";
         }
 
-        // 1. Notification for Customer (ONLY if valid ownerUserId)
-        if (ownerUserId > 0) {
-            NotificationItem customerNotif = new NotificationItem(
-                    "notif_cust_status_" + order.getId() + "_" + now,
-                    "Cập nhật trạng thái đơn hàng",
-                    content,
-                    order.getId(),
-                    "CUSTOMER",
-                    String.valueOf(ownerUserId),
-                    now,
-                    false,
-                    "ORDER_STATUS"
-            );
-            sendNotification(customerNotif);
-        }
+        // 1. Notification for Customer
+        NotificationItem customerNotif = new NotificationItem(
+                "notif_cust_status_" + order.getId() + "_" + now,
+                "Cập nhật trạng thái đơn hàng",
+                content,
+                order.getId(),
+                "CUSTOMER",
+                String.valueOf(order.getUserId()),
+                now,
+                false,
+                "ORDER_STATUS"
+        );
+        sendNotification(customerNotif);
 
         // 2. Notification for Admin
         NotificationItem adminNotif = new NotificationItem(
@@ -352,35 +321,8 @@ public class NotificationRepository {
     }
 
     public void markAllAsRead(String userId, String role) {
-        if (userId == null) return;
-        String userRole = role != null ? role.toUpperCase() : "CUSTOMER";
         executor.execute(() -> {
-            notificationDao.markAllAsRead(userId, userRole);
-
-            // Update Firebase Realtime Database in batch for user's unread notifications
-            DatabaseReference notifRef = FirebaseDatabase.getInstance().getReference("notifications");
-            notifRef.addListenerForSingleValueEvent(new ValueEventListener() {
-                @Override
-                public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    if (snapshot.exists()) {
-                        java.util.Map<String, Object> updates = new java.util.HashMap<>();
-                        for (DataSnapshot child : snapshot.getChildren()) {
-                            try {
-                                NotificationItem item = child.getValue(NotificationItem.class);
-                                if (item != null && matchesUserOrRole(item, userId, userRole) && !item.isRead()) {
-                                    updates.put(child.getKey() + "/read", true);
-                                }
-                            } catch (Exception ignored) {}
-                        }
-                        if (!updates.isEmpty()) {
-                            notifRef.updateChildren(updates);
-                        }
-                    }
-                }
-
-                @Override
-                public void onCancelled(@NonNull DatabaseError error) {}
-            });
+            notificationDao.markAllAsRead(userId, role != null ? role.toUpperCase() : "CUSTOMER");
         });
     }
 
@@ -414,40 +356,33 @@ public class NotificationRepository {
 
     public void deleteAllForUser(String userId, String role) {
         if (userId == null) return;
-        String userRole = role != null ? role.toUpperCase() : "CUSTOMER";
         executor.execute(() -> {
-            notificationDao.deleteAllForUser(userId, userRole);
+            notificationDao.deleteAllForUser(userId, role != null ? role.toUpperCase() : "CUSTOMER");
 
-            // Batch delete user's notifications from Firebase Realtime Database
+            // Remove user's notifications from Firebase Realtime Database
             DatabaseReference notifRef = FirebaseDatabase.getInstance().getReference("notifications");
             notifRef.addListenerForSingleValueEvent(new ValueEventListener() {
                 @Override
                 public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    if (snapshot.exists()) {
-                        java.util.Map<String, Object> updates = new java.util.HashMap<>();
-                        for (DataSnapshot child : snapshot.getChildren()) {
-                            try {
-                                NotificationItem item = child.getValue(NotificationItem.class);
-                                if (item != null && matchesUserOrRole(item, userId, userRole)) {
-                                    deletedNotificationIds.add(item.getId());
-                                    try {
-                                        deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(item.getId(), userId, System.currentTimeMillis()));
-                                    } catch (Exception ignored) {}
+                    for (DataSnapshot child : snapshot.getChildren()) {
+                        try {
+                            NotificationItem item = child.getValue(NotificationItem.class);
+                            if (item != null && matchesUserOrRole(item, userId, role)) {
+                                deletedNotificationIds.add(item.getId());
+                                try {
+                                    deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(item.getId(), userId, System.currentTimeMillis()));
+                                } catch (Exception ignored) {}
 
-                                    updates.put(child.getKey(), null);
+                                child.getRef().removeValue();
 
-                                    try {
-                                        FirebaseFirestore.getInstance()
-                                                .collection("notifications")
-                                                .document(item.getId())
-                                                .delete();
-                                    } catch (Exception ignored) {}
-                                }
-                            } catch (Exception ignored) {}
-                        }
-                        if (!updates.isEmpty()) {
-                            notifRef.updateChildren(updates);
-                        }
+                                try {
+                                    FirebaseFirestore.getInstance()
+                                            .collection("notifications")
+                                            .document(item.getId())
+                                            .delete();
+                                } catch (Exception ignored) {}
+                            }
+                        } catch (Exception ignored) {}
                     }
                 }
 
