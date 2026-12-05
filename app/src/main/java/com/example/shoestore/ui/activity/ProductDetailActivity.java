@@ -15,9 +15,11 @@ import com.bumptech.glide.Glide;
 import com.example.shoestore.R;
 import com.example.shoestore.model.CartItem;
 import com.example.shoestore.model.Product;
+import com.example.shoestore.model.Review;
 import com.example.shoestore.repository.CartRepository;
 import com.example.shoestore.repository.FavoriteRepository;
 import com.example.shoestore.repository.ProductRepository;
+import com.example.shoestore.repository.ReviewRepository;
 import com.example.shoestore.utils.GuestDataManager;
 import com.example.shoestore.utils.SharedPrefManager;
 import com.google.android.material.chip.Chip;
@@ -31,6 +33,7 @@ public class ProductDetailActivity extends AppCompatActivity {
     private ProductRepository productRepository;
     private CartRepository cartRepository;
     private FavoriteRepository favoriteRepository;
+    private ReviewRepository reviewRepository;
     private Product currentProduct;
     private String selectedSize = "";
     private String selectedColor = "";
@@ -54,6 +57,8 @@ public class ProductDetailActivity extends AppCompatActivity {
     private FrameLayout btnHeaderCart;
     private TextView tvCartBadge;
     private TextView tvPageIndicator;
+    private TextView tvRating;
+    private TextView tvRatingCount;
 
     private ImageView btnMinus;
     private ImageView btnPlus;
@@ -84,6 +89,8 @@ public class ProductDetailActivity extends AppCompatActivity {
         btnHeaderCart = findViewById(R.id.btnHeaderCart);
         tvCartBadge = findViewById(R.id.tvCartBadge);
         tvPageIndicator = findViewById(R.id.tvPageIndicator);
+        tvRating = findViewById(R.id.tvRating);
+        tvRatingCount = findViewById(R.id.tvRatingCount);
 
         btnMinus = findViewById(R.id.btnMinus);
         btnPlus = findViewById(R.id.btnPlus);
@@ -117,6 +124,7 @@ public class ProductDetailActivity extends AppCompatActivity {
         cartRepository = new CartRepository(getApplication());
         productRepository = new ProductRepository(getApplication());
         favoriteRepository = new FavoriteRepository(getApplication());
+        reviewRepository = new ReviewRepository(getApplication());
 
         if (btnHeaderCart != null) {
             btnHeaderCart.setOnClickListener(v -> {
@@ -206,6 +214,31 @@ public class ProductDetailActivity extends AppCompatActivity {
                             Snackbar.LENGTH_SHORT).show();
                 });
             }
+
+            reviewRepository.getReviewsByProduct(productId).observe(this, reviews -> {
+                if (tvRating == null || tvRatingCount == null) return;
+                if (reviews != null && !reviews.isEmpty()) {
+                    float sum = 0;
+                    int count = 0;
+                    for (Review r : reviews) {
+                        if (!r.isHidden()) {
+                            sum += r.getRating();
+                            count++;
+                        }
+                    }
+                    if (count > 0) {
+                        float avg = sum / count;
+                        tvRating.setText(String.format(Locale.getDefault(), "%.1f", avg));
+                        tvRatingCount.setText("(" + count + " đánh giá)");
+                    } else {
+                        tvRating.setText("0.0");
+                        tvRatingCount.setText("(Chưa có đánh giá)");
+                    }
+                } else {
+                    tvRating.setText("0.0");
+                    tvRatingCount.setText("(Chưa có đánh giá)");
+                }
+            });
         }
 
         productRepository.getProductById(productId).observe(this, product -> {

@@ -48,6 +48,7 @@ public class ReviewRepository {
                             }
                         } catch (Exception ignored) {}
                     }
+                    reviewDao.deleteAllReviews();
                     if (!synced.isEmpty()) {
                         reviewDao.insertReviews(synced);
                     }
@@ -77,10 +78,14 @@ public class ReviewRepository {
 
     public void insertReview(Review review) {
         executor.execute(() -> {
+            if (review.getReviewId() == null || review.getReviewId().isEmpty()) {
+                String key = reviewsRef.push().getKey();
+                if (key == null) key = String.valueOf(System.currentTimeMillis());
+                review.setReviewId(key);
+            }
             long id = reviewDao.insert(review);
             review.setId((int) id);
-            String key = review.getReviewId() != null && !review.getReviewId().isEmpty() ? review.getReviewId() : String.valueOf(id);
-            reviewsRef.child(key).setValue(review);
+            reviewsRef.child(review.getReviewId()).setValue(review);
         });
     }
 
