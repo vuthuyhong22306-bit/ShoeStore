@@ -225,11 +225,16 @@ public class NotificationRepository {
 
         long now = System.currentTimeMillis();
 
+        boolean isBank = "Chuyển khoản".equalsIgnoreCase(order.getPaymentMethod());
+        String staffMsg = isBank
+                ? "Khách hàng " + customerName + " đã mua hàng và đã chuyển khoản cho đơn hàng #DH" + String.format("%04d", order.getId()) + " (" + priceStr + ")."
+                : "Khách hàng " + customerName + " vừa đặt một đơn hàng mới #DH" + String.format("%04d", order.getId()) + " (" + priceStr + ").";
+
         // 1. Notification for Staff
         NotificationItem staffNotif = new NotificationItem(
                 "notif_staff_" + order.getId() + "_" + now,
                 "Có đơn hàng mới!",
-                "Khách hàng " + customerName + " vừa đặt một đơn hàng mới #DH" + String.format("%04d", order.getId()) + " (" + priceStr + ").",
+                staffMsg,
                 order.getId(),
                 "STAFF",
                 "",
@@ -243,7 +248,7 @@ public class NotificationRepository {
         NotificationItem adminNotif = new NotificationItem(
                 "notif_admin_" + order.getId() + "_" + now,
                 "Có đơn hàng mới!",
-                "Khách hàng " + customerName + " vừa đặt một đơn hàng mới #DH" + String.format("%04d", order.getId()) + " (" + priceStr + ").",
+                staffMsg,
                 order.getId(),
                 "ADMIN",
                 "",
@@ -254,10 +259,14 @@ public class NotificationRepository {
         sendNotification(adminNotif);
 
         // 3. Notification for Customer
+        String custMsg = isBank
+                ? "Đơn hàng #DH" + String.format("%04d", order.getId()) + " của bạn đã được khởi tạo và ghi nhận thanh toán chuyển khoản. Trạng thái: Chờ xác nhận."
+                : "Đơn hàng #DH" + String.format("%04d", order.getId()) + " của bạn đã được khởi tạo thành công với trạng thái: " + order.getStatus() + ".";
+
         NotificationItem customerNotif = new NotificationItem(
                 "notif_cust_" + order.getId() + "_" + now,
                 "Đặt hàng thành công!",
-                "Đơn hàng #DH" + String.format("%04d", order.getId()) + " của bạn đã được khởi tạo thành công với trạng thái: " + order.getStatus() + ".",
+                custMsg,
                 order.getId(),
                 "CUSTOMER",
                 String.valueOf(order.getUserId()),
