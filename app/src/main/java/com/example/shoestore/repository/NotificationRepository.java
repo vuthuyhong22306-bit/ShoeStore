@@ -27,8 +27,10 @@ import com.google.firebase.firestore.QuerySnapshot;
 
 import java.text.DecimalFormat;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 
@@ -40,6 +42,7 @@ public class NotificationRepository {
     private final Context context;
     private static final Set<String> shownNotificationIds = new HashSet<>();
     private static final Set<String> deletedNotificationIds = new HashSet<>();
+    private static final Set<String> readNotificationIds = new HashSet<>();
 
     public NotificationRepository(Application application) {
         this.context = application.getApplicationContext();
@@ -70,9 +73,22 @@ public class NotificationRepository {
             public void onDataChange(@NonNull DataSnapshot snapshot) {
                 executor.execute(() -> {
                     List<NotificationItem> syncedList = new ArrayList<>();
-                    String currentUserId = String.valueOf(SharedPrefManager.getInstance(context).getUserId());
+                    int loggedId = SharedPrefManager.getInstance(context).getUserId();
+                    String currentUserId = String.valueOf(loggedId);
                     String currentRole = SharedPrefManager.getInstance(context).getUserRole();
                     if (currentRole == null) currentRole = "CUSTOMER";
+
+                    // Pre-fetch ALL existing local read states to permanently prevent read -> unread reversion
+                    List<NotificationItem> allLocalList = notificationDao.getAllNotificationsSync();
+                    Set<String> localReadSet = new HashSet<>(readNotificationIds);
+                    if (allLocalList != null) {
+                        for (NotificationItem localItem : allLocalList) {
+                            if (localItem.isRead() || localItem.isReadForUser(currentUserId)) {
+                                localReadSet.add(localItem.getId());
+                                readNotificationIds.add(localItem.getId());
+                            }
+                        }
+                    }
 
                     for (DataSnapshot child : snapshot.getChildren()) {
                         try {
@@ -82,8 +98,19 @@ public class NotificationRepository {
                                     item.setId(child.getKey() != null ? child.getKey() : String.valueOf(System.currentTimeMillis()));
                                 }
 
-                                if (deletedNotificationIds.contains(item.getId())) {
+                                // Skip dummy / empty / invalid notifications without real content
+                                if (item.getTitle().isEmpty() || item.getContent().isEmpty() || "Thông báo mới".equalsIgnoreCase(item.getTitle())) {
                                     continue;
+                                }
+
+                                if (deletedNotificationIds.contains(item.getId()) || item.isDeletedForUser(currentUserId)) {
+                                    continue;
+                                }
+
+                                // Update read status per user & preserve local read status permanently
+                                if (item.isRead() || item.isReadForUser(currentUserId) || localReadSet.contains(item.getId()) || readNotificationIds.contains(item.getId())) {
+                                    item.setRead(true);
+                                    readNotificationIds.add(item.getId());
                                 }
 
                                 syncedList.add(item);
@@ -127,6 +154,12 @@ public class NotificationRepository {
                                     if (item.getId() == null || item.getId().isEmpty()) {
                                         item.setId(doc.getId());
                                     }
+                                    if (item.getTitle().isEmpty() || item.getContent().isEmpty() || "Thông báo mới".equalsIgnoreCase(item.getTitle())) {
+                                        continue;
+                                    }
+                                    if (item.isRead() || readNotificationIds.contains(item.getId())) {
+                                        item.setRead(true);
+                                    }
                                     syncedList.add(item);
                                 }
                             } catch (Exception e) {
@@ -154,9 +187,18 @@ public class NotificationRepository {
             return false;
         }
 
+        if (item.isDeletedForUser(userId)) {
+            return false;
+        }
+
         // Customer rule: Customer ONLY sees notifications targeted to their exact userId
         if ("CUSTOMER".equalsIgnoreCase(role)) {
-            return tUser != null && !tUser.isEmpty() && tUser.equalsIgnoreCase(userId);
+            return tUser != null 
+                && !tUser.isEmpty() 
+                && !tUser.equals("0") 
+                && !tUser.equals("-1") 
+                && !tUser.equalsIgnoreCase("ALL") 
+                && tUser.equalsIgnoreCase(userId);
         }
 
         // Staff rule: Staff sees notifications for STAFF role or targeted to their userId
@@ -181,6 +223,10 @@ public class NotificationRepository {
     }
 
     public void sendNotification(NotificationItem item) {
+        if (item == null) return;
+        if (item.getTitle() == null || item.getTitle().trim().isEmpty() || "Thông báo mới".equalsIgnoreCase(item.getTitle())) return;
+        if (item.getContent() == null || item.getContent().trim().isEmpty()) return;
+
         executor.execute(() -> {
             if (item.getId() == null || item.getId().isEmpty()) {
                 item.setId(String.valueOf(System.currentTimeMillis()) + "_" + (int)(Math.random() * 1000));
@@ -208,21 +254,33 @@ public class NotificationRepository {
 
     public void sendOrderPlacedNotifications(Order order) {
         if (order == null) return;
+
+        int ownerUserId = order.getUserId();
+        if (ownerUserId <= 0) {
+            try {
+                Order dbOrder = AppDatabase.getDatabase(context).orderDao().getOrderByIdDirect(order.getId());
+                if (dbOrder != null && dbOrder.getUserId() > 0) {
+                    ownerUserId = dbOrder.getUserId();
+                }
+            } catch (Exception ignored) {}
+        }
+
         DecimalFormat df = new DecimalFormat("#,###");
         String priceStr = df.format(order.getTotalAmount()).replace(',', '.') + "đ";
         String customerName = order.getReceiverName() != null ? order.getReceiverName() : "Khách hàng";
 
-        long now = System.currentTimeMillis();
+        // Deterministic ID for order placement notification
+        String statusKey = "placed";
 
         // 1. Notification for Staff
         NotificationItem staffNotif = new NotificationItem(
-                "notif_staff_" + order.getId() + "_" + now,
+                "notif_staff_" + order.getId() + "_" + statusKey,
                 "Có đơn hàng mới!",
                 "Khách hàng " + customerName + " vừa đặt một đơn hàng mới #DH" + String.format("%04d", order.getId()) + " (" + priceStr + ").",
                 order.getId(),
                 "STAFF",
                 "",
-                now,
+                System.currentTimeMillis(),
                 false,
                 "NEW_ORDER"
         );
@@ -230,38 +288,51 @@ public class NotificationRepository {
 
         // 2. Notification for Admin
         NotificationItem adminNotif = new NotificationItem(
-                "notif_admin_" + order.getId() + "_" + now,
+                "notif_admin_" + order.getId() + "_" + statusKey,
                 "Có đơn hàng mới!",
                 "Khách hàng " + customerName + " vừa đặt một đơn hàng mới #DH" + String.format("%04d", order.getId()) + " (" + priceStr + ").",
                 order.getId(),
                 "ADMIN",
                 "",
-                now,
+                System.currentTimeMillis(),
                 false,
                 "NEW_ORDER"
         );
         sendNotification(adminNotif);
 
-        // 3. Notification for Customer
-        NotificationItem customerNotif = new NotificationItem(
-                "notif_cust_" + order.getId() + "_" + now,
-                "Đặt hàng thành công!",
-                "Đơn hàng #DH" + String.format("%04d", order.getId()) + " của bạn đã được khởi tạo thành công với trạng thái: " + order.getStatus() + ".",
-                order.getId(),
-                "CUSTOMER",
-                String.valueOf(order.getUserId()),
-                now,
-                false,
-                "ORDER_STATUS"
-        );
-        sendNotification(customerNotif);
+        // 3. Notification for Customer (ONLY if valid ownerUserId)
+        if (ownerUserId > 0) {
+            NotificationItem customerNotif = new NotificationItem(
+                    "notif_cust_" + order.getId() + "_" + statusKey,
+                    "Đặt hàng thành công!",
+                    "Đơn hàng #DH" + String.format("%04d", order.getId()) + " của bạn đã được khởi tạo thành công với trạng thái: " + order.getStatus() + ".",
+                    order.getId(),
+                    "CUSTOMER",
+                    String.valueOf(ownerUserId),
+                    System.currentTimeMillis(),
+                    false,
+                    "ORDER_STATUS"
+            );
+            sendNotification(customerNotif);
+        }
     }
 
     public void sendOrderStatusNotification(Order order) {
         if (order == null) return;
-        long now = System.currentTimeMillis();
+
+        int ownerUserId = order.getUserId();
+        if (ownerUserId <= 0) {
+            try {
+                Order dbOrder = AppDatabase.getDatabase(context).orderDao().getOrderByIdDirect(order.getId());
+                if (dbOrder != null && dbOrder.getUserId() > 0) {
+                    ownerUserId = dbOrder.getUserId();
+                }
+            } catch (Exception ignored) {}
+        }
+
         String status = order.getStatus() != null ? order.getStatus() : "Cập nhật";
         String orderCode = "#DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId());
+        String statusKey = status.trim().replaceAll("[^a-zA-Z0-9]", "_");
 
         String content;
         if ("Đã xác nhận".equalsIgnoreCase(status) || "Chờ xác nhận".equalsIgnoreCase(status)) {
@@ -280,23 +351,28 @@ public class NotificationRepository {
             content = "Đơn hàng " + orderCode + " đã chuyển sang trạng thái: " + status + ".";
         }
 
-        // 1. Notification for Customer
-        NotificationItem customerNotif = new NotificationItem(
-                "notif_cust_status_" + order.getId() + "_" + now,
-                "Cập nhật trạng thái đơn hàng",
-                content,
-                order.getId(),
-                "CUSTOMER",
-                String.valueOf(order.getUserId()),
-                now,
-                false,
-                "ORDER_STATUS"
-        );
-        sendNotification(customerNotif);
+        // Deterministic IDs per status change to prevent duplication!
+        long now = System.currentTimeMillis();
+
+        // 1. Notification for Customer (ONLY if valid ownerUserId)
+        if (ownerUserId > 0) {
+            NotificationItem customerNotif = new NotificationItem(
+                    "notif_cust_status_" + order.getId() + "_" + statusKey,
+                    "Cập nhật trạng thái đơn hàng",
+                    content,
+                    order.getId(),
+                    "CUSTOMER",
+                    String.valueOf(ownerUserId),
+                    now,
+                    false,
+                    "ORDER_STATUS"
+            );
+            sendNotification(customerNotif);
+        }
 
         // 2. Notification for Admin
         NotificationItem adminNotif = new NotificationItem(
-                "notif_admin_status_" + order.getId() + "_" + now,
+                "notif_admin_status_" + order.getId() + "_" + statusKey,
                 "Đơn hàng " + orderCode + " được cập nhật",
                 "Trạng thái đơn hàng " + orderCode + " vừa được chuyển sang: " + status + ".",
                 order.getId(),
@@ -307,50 +383,108 @@ public class NotificationRepository {
                 "ORDER_STATUS"
         );
         sendNotification(adminNotif);
+
+        // 3. Notification for Staff
+        NotificationItem staffNotif = new NotificationItem(
+                "notif_staff_status_" + order.getId() + "_" + statusKey,
+                "Cập nhật đơn hàng " + orderCode,
+                "Trạng thái đơn hàng " + orderCode + " vừa chuyển sang: " + status + ".",
+                order.getId(),
+                "STAFF",
+                "",
+                now,
+                false,
+                "ORDER_STATUS"
+        );
+        sendNotification(staffNotif);
     }
 
-    public void markAsRead(String id) {
+    public void markAsRead(String id, String userId) {
+        if (id == null) return;
+        readNotificationIds.add(id);
         executor.execute(() -> {
             notificationDao.markAsRead(id);
-            FirebaseDatabase.getInstance()
+            DatabaseReference itemRef = FirebaseDatabase.getInstance()
                     .getReference("notifications")
-                    .child(id)
-                    .child("read")
-                    .setValue(true);
+                    .child(id);
+            itemRef.child("read").setValue(true);
+            if (userId != null && !userId.isEmpty()) {
+                itemRef.child("readBy").child(userId).setValue(true);
+            }
         });
     }
 
     public void markAllAsRead(String userId, String role) {
+        if (userId == null) return;
+        String userRole = role != null ? role.toUpperCase() : "CUSTOMER";
         executor.execute(() -> {
-            notificationDao.markAllAsRead(userId, role != null ? role.toUpperCase() : "CUSTOMER");
+            List<NotificationItem> localList = notificationDao.getNotificationsForUserSync(userId, userRole);
+            if (localList != null) {
+                for (NotificationItem item : localList) {
+                    readNotificationIds.add(item.getId());
+                }
+            }
+            notificationDao.markAllAsRead(userId, userRole);
+
+            // Update Firebase Realtime Database in batch for user's unread notifications
+            DatabaseReference notifRef = FirebaseDatabase.getInstance().getReference("notifications");
+            notifRef.addListenerForSingleValueEvent(new ValueEventListener() {
+                @Override
+                public void onDataChange(@NonNull DataSnapshot snapshot) {
+                    if (snapshot.exists()) {
+                        Map<String, Object> updates = new HashMap<>();
+                        for (DataSnapshot child : snapshot.getChildren()) {
+                            try {
+                                NotificationItem item = child.getValue(NotificationItem.class);
+                                if (item != null && matchesUserOrRole(item, userId, userRole) && !item.isReadForUser(userId)) {
+                                    readNotificationIds.add(item.getId());
+                                    updates.put(child.getKey() + "/read", true);
+                                    updates.put(child.getKey() + "/readBy/" + userId, true);
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                        if (!updates.isEmpty()) {
+                            notifRef.updateChildren(updates);
+                        }
+                    }
+                }
+
+                @Override
+                public void onCancelled(@NonNull DatabaseError error) {}
+            });
         });
     }
 
-    public void deleteNotification(String id) {
+    public void deleteNotification(String id, String userId) {
         if (id == null) return;
         deletedNotificationIds.add(id);
         executor.execute(() -> {
             try {
-                deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(id, "", System.currentTimeMillis()));
+                deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(id, userId != null ? userId : "", System.currentTimeMillis()));
             } catch (Exception ignored) {}
 
             notificationDao.deleteNotification(id);
 
-            // Delete from Firebase Realtime Database
-            FirebaseDatabase.getInstance()
+            DatabaseReference itemRef = FirebaseDatabase.getInstance()
                     .getReference("notifications")
-                    .child(id)
-                    .removeValue();
-
-            // Delete from Cloud Firestore
-            try {
-                FirebaseFirestore.getInstance()
-                        .collection("notifications")
-                        .document(id)
-                        .delete();
-            } catch (Exception e) {
-                Log.e(TAG, "Error deleting notification from Firestore: " + e.getMessage());
+                    .child(id);
+            if (userId != null && !userId.isEmpty()) {
+                itemRef.child("deletedBy").child(userId).setValue(true);
             }
+
+            // If targetRole is CUSTOMER and specific to user, delete from node directly
+            itemRef.addListenerForSingleValueEvent(new ValueEventListener() {
+                @Override
+                public void onDataChange(@NonNull DataSnapshot snapshot) {
+                    NotificationItem item = snapshot.getValue(NotificationItem.class);
+                    if (item != null && "CUSTOMER".equalsIgnoreCase(item.getTargetRole())) {
+                        itemRef.removeValue();
+                    }
+                }
+
+                @Override
+                public void onCancelled(@NonNull DatabaseError error) {}
+            });
         });
     }
 
@@ -365,46 +499,38 @@ public class NotificationRepository {
             return;
         }
 
+        String userRole = role != null ? role.toUpperCase() : "CUSTOMER";
         DatabaseReference notifRef = FirebaseDatabase.getInstance().getReference("notifications");
         notifRef.addListenerForSingleValueEvent(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
                 executor.execute(() -> {
                     try {
-                        List<String> idsToDelete = new ArrayList<>();
+                        Map<String, Object> updates = new HashMap<>();
                         for (DataSnapshot child : snapshot.getChildren()) {
                             NotificationItem item = child.getValue(NotificationItem.class);
-                            if (item != null && matchesUserOrRole(item, userId, role)) {
-                                idsToDelete.add(item.getId());
-                            }
-                        }
+                            if (item != null && matchesUserOrRole(item, userId, userRole)) {
+                                String notifId = item.getId() != null ? item.getId() : child.getKey();
+                                if (notifId != null) {
+                                    deletedNotificationIds.add(notifId);
+                                    try {
+                                        deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(notifId, userId, System.currentTimeMillis()));
+                                    } catch (Exception ignored) {}
 
-                        List<NotificationItem> localItems = notificationDao.getNotificationsForUserSync(userId, role != null ? role.toUpperCase() : "CUSTOMER");
-                        if (localItems != null) {
-                            for (NotificationItem item : localItems) {
-                                if (!idsToDelete.contains(item.getId())) {
-                                    idsToDelete.add(item.getId());
+                                    if ("CUSTOMER".equalsIgnoreCase(userRole)) {
+                                        updates.put(notifId, null);
+                                    } else {
+                                        updates.put(notifId + "/deletedBy/" + userId, true);
+                                    }
                                 }
                             }
                         }
 
-                        for (String id : idsToDelete) {
-                            deletedNotificationIds.add(id);
-                            try {
-                                deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(id, userId, System.currentTimeMillis()));
-                            } catch (Exception ignored) {}
-
-                            notifRef.child(id).removeValue();
-
-                            try {
-                                FirebaseFirestore.getInstance()
-                                        .collection("notifications")
-                                        .document(id)
-                                        .delete();
-                            } catch (Exception ignored) {}
+                        if (!updates.isEmpty()) {
+                            notifRef.updateChildren(updates);
                         }
 
-                        notificationDao.deleteAllForUser(userId, role != null ? role.toUpperCase() : "CUSTOMER");
+                        notificationDao.deleteAllForUser(userId, userRole);
 
                         if (listener != null) {
                             new android.os.Handler(android.os.Looper.getMainLooper()).post(listener::onSuccess);

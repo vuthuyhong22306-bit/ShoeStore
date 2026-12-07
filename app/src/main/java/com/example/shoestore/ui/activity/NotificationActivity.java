@@ -68,6 +68,7 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
         currentRole = SharedPrefManager.getInstance(this).getUserRole();
 
         adapter = new NotificationAdapter(this);
+        adapter.setCurrentUserId(currentUserId);
         if (rvNotifications != null) {
             rvNotifications.setAdapter(adapter);
             setupSwipeToDelete();
@@ -75,6 +76,10 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
 
         if (btnMarkAllRead != null) {
             btnMarkAllRead.setOnClickListener(v -> {
+                if (adapter.getItemCount() == 0) {
+                    Toast.makeText(this, "Không có thông báo nào", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 notificationRepository.markAllAsRead(currentUserId, currentRole);
                 Toast.makeText(this, "Đã đánh dấu đọc tất cả thông báo", Toast.LENGTH_SHORT).show();
             });
@@ -82,7 +87,11 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
 
         if (btnDeleteAll != null) {
             btnDeleteAll.setOnClickListener(v -> {
-                new AlertDialog.Builder(this)
+                if (adapter.getItemCount() == 0) {
+                    Toast.makeText(this, "Không có thông báo nào", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                         .setTitle("Xóa tất cả thông báo")
                         .setMessage("Bạn có chắc muốn xóa tất cả thông báo?")
                         .setPositiveButton("Xóa", (dialog, which) -> {
@@ -157,7 +166,7 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
 
                 NotificationItem item = adapter.getItemAt(position);
                 if (item != null) {
-                    notificationRepository.deleteNotification(item.getId());
+                    notificationRepository.deleteNotification(item.getId(), currentUserId);
                     Snackbar.make(findViewById(android.R.id.content), "Đã xóa thông báo", Snackbar.LENGTH_SHORT).show();
                 }
             }
@@ -204,7 +213,14 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
     @Override
     public void onNotificationClick(NotificationItem notification) {
         if (notification == null) return;
-        notificationRepository.markAsRead(notification.getId());
+        notification.setRead(true);
+        if (notification.getReadBy() == null) {
+            notification.setReadBy(new java.util.HashMap<>());
+        }
+        notification.getReadBy().put(currentUserId, true);
+        adapter.notifyDataSetChanged();
+
+        notificationRepository.markAsRead(notification.getId(), currentUserId);
 
         if (notification.getOrderId() > 0) {
             Intent intent = new Intent(this, OrderDetailActivity.class);
@@ -216,6 +232,6 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
     @Override
     public void onNotificationDelete(NotificationItem notification) {
         if (notification == null) return;
-        notificationRepository.deleteNotification(notification.getId());
+        notificationRepository.deleteNotification(notification.getId(), currentUserId);
     }
 }

@@ -39,7 +39,7 @@ public class ManageOrdersActivity extends AppCompatActivity {
     private String searchQuery = "";
 
     private static final String[] STATUS_FILTERS = {
-            "Tất cả", "Chờ xác nhận", "Đang giao", "Đã hoàn thành", "Đã hủy"
+            "Tất cả", "Chờ xác nhận", "Đang giao", "Đã hoàn thành", "Đã hủy", "Yêu cầu trả hàng"
     };
 
     @Override
@@ -53,6 +53,11 @@ public class ManageOrdersActivity extends AppCompatActivity {
         }
 
         binding.btnBack.setOnClickListener(v -> finish());
+
+        String targetStatus = getIntent().getStringExtra("TARGET_STATUS");
+        if (targetStatus != null && !targetStatus.trim().isEmpty()) {
+            selectedStatus = targetStatus.trim();
+        }
 
         orderRepository = new OrderRepository(getApplication());
         adapter = new AdminOrderAdapter();
