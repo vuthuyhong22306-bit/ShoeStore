@@ -157,6 +157,17 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
             binding.rvStaffOrders.setVisibility(View.VISIBLE);
             binding.layoutEmptyOrders.setVisibility(View.GONE);
         }
+
+        // Hide "Tồn kho theo Size / Màu" card on 3 specific tabs: "Chờ xác nhận", "Đang giao", "Yêu cầu trả hàng"
+        if (binding != null && binding.cardStockSummary != null) {
+            if ("Chờ xác nhận".equalsIgnoreCase(selectedStatusFilter) ||
+                "Đang giao".equalsIgnoreCase(selectedStatusFilter) ||
+                "Yêu cầu trả hàng".equalsIgnoreCase(selectedStatusFilter)) {
+                binding.cardStockSummary.setVisibility(View.GONE);
+            } else {
+                binding.cardStockSummary.setVisibility(View.VISIBLE);
+            }
+        }
     }
 
     @Override

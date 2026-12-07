@@ -166,67 +166,92 @@ public class OrderRepository {
 
     public void placeOrder(Order order, List<CartItem> cartItems, List<Double> prices, boolean isBuyNow, OnOrderCallback callback) {
         executor.execute(() -> {
-            // Generate globally unique 31-bit positive integer order ID if not set
-            if (order.getId() <= 0) {
-                int uniqueId = (int) (System.currentTimeMillis() & 0x7FFFFFFF);
-                order.setId(uniqueId);
-            }
-
-            if (order.getStatus() == null || order.getStatus().trim().isEmpty()) {
-                order.setStatus("Chờ xác nhận");
-            }
-
-            long orderId = orderDao.insert(order);
-
-            List<OrderDetail> detailList = new ArrayList<>();
-            for (int i = 0; i < cartItems.size(); i++) {
-                CartItem item = cartItems.get(i);
-                double price = (prices != null && i < prices.size()) ? prices.get(i) : 0.0;
-                OrderDetail detail = new OrderDetail(order.getId(), item.getProductId(), item.getSize(), item.getColor(), item.getQuantity(), price);
-                orderDetailDao.insert(detail);
-                productDao.reduceStock(item.getProductId(), item.getQuantity());
-                detailList.add(detail);
-            }
-
-            if (!isBuyNow && cartItems != null && !cartItems.isEmpty()) {
-                cartItemDao.deleteCartItems(cartItems);
-            }
-
-            String orderIdStr = String.valueOf(order.getId());
-
-            // Write Order to Firebase Realtime Database
-            FirebaseDatabase.getInstance()
-                    .getReference("orders")
-                    .child(orderIdStr)
-                    .setValue(order)
-                    .addOnSuccessListener(aVoid -> {
-                        // Write Order Details to Firebase Realtime Database
-                        FirebaseDatabase.getInstance()
-                                .getReference("order_details")
-                                .child(orderIdStr)
-                                .setValue(detailList);
-
-                        if (callback != null) callback.onSuccess();
-                    })
-                    .addOnFailureListener(e -> {
-                        if (callback != null) callback.onError("Lỗi lưu đơn hàng trên Firebase: " + e.getMessage());
-                    });
-
-            // Write Order to Cloud Firestore
             try {
-                FirebaseFirestore firestore = FirebaseFirestore.getInstance();
-                firestore.collection("orders").document(orderIdStr).set(order);
+                // Generate globally unique 31-bit positive integer order ID if not set
+                if (order.getId() <= 0) {
+                    int uniqueId = (int) (System.currentTimeMillis() & 0x7FFFFFFF);
+                    order.setId(uniqueId);
+                }
 
-                Map<String, Object> detailsMap = new HashMap<>();
-                detailsMap.put("items", detailList);
-                firestore.collection("order_details").document(orderIdStr).set(detailsMap);
+                if (order.getStatus() == null || order.getStatus().trim().isEmpty()) {
+                    order.setStatus("Chờ xác nhận");
+                }
+
+                long orderId = orderDao.insert(order);
+
+                List<OrderDetail> detailList = new ArrayList<>();
+                for (int i = 0; i < cartItems.size(); i++) {
+                    CartItem item = cartItems.get(i);
+                    double price = (prices != null && i < prices.size()) ? prices.get(i) : 0.0;
+                    OrderDetail detail = new OrderDetail(order.getId(), item.getProductId(), item.getSize(), item.getColor(), item.getQuantity(), price);
+                    orderDetailDao.insert(detail);
+                    productDao.reduceStock(item.getProductId(), item.getQuantity());
+                    detailList.add(detail);
+                }
+
+                if (!isBuyNow && cartItems != null && !cartItems.isEmpty()) {
+                    cartItemDao.deleteCartItems(cartItems);
+                }
+
+                String orderIdStr = String.valueOf(order.getId());
+
+                // Handler and Timeout for Firebase callbacks
+                android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+                Runnable timeoutRunnable = () -> {
+                    if (callback != null) callback.onError("Kết nối chậm, vui lòng thử lại (15s timeout)");
+                };
+                handler.postDelayed(timeoutRunnable, 15000);
+
+                // Write Order to Firebase Realtime Database
+                FirebaseDatabase.getInstance()
+                        .getReference("orders")
+                        .child(orderIdStr)
+                        .setValue(order)
+                        .addOnSuccessListener(aVoid -> {
+                            // Write Order Details to Firebase Realtime Database
+                            FirebaseDatabase.getInstance()
+                                    .getReference("order_details")
+                                    .child(orderIdStr)
+                                    .setValue(detailList)
+                                    .addOnSuccessListener(aVoid1 -> {
+                                        handler.removeCallbacks(timeoutRunnable);
+                                        if (callback != null) callback.onSuccess();
+                                    })
+                                    .addOnFailureListener(e -> {
+                                        handler.removeCallbacks(timeoutRunnable);
+                                        if (callback != null) callback.onError("Lỗi lưu chi tiết đơn hàng: " + e.getMessage());
+                                    });
+                        })
+                        .addOnFailureListener(e -> {
+                            handler.removeCallbacks(timeoutRunnable);
+                            if (callback != null) callback.onError("Lỗi lưu đơn hàng trên Firebase: " + e.getMessage());
+                        });
+
+                // Write Order to Cloud Firestore using WriteBatch for atomicity
+                try {
+                    FirebaseFirestore firestore = FirebaseFirestore.getInstance();
+                    com.google.firebase.firestore.WriteBatch batch = firestore.batch();
+                    
+                    batch.set(firestore.collection("orders").document(orderIdStr), order);
+                    
+                    Map<String, Object> detailsMap = new HashMap<>();
+                    detailsMap.put("items", detailList);
+                    batch.set(firestore.collection("order_details").document(orderIdStr), detailsMap);
+                    
+                    batch.commit().addOnFailureListener(e -> Log.e(TAG, "Lỗi Firestore Batch: " + e.getMessage()));
+                } catch (Exception e) {
+                    Log.e(TAG, "Error writing order to Firestore: " + e.getMessage(), e);
+                }
+
+                // Realtime Notification dispatch
+                if (notificationRepository != null) {
+                    notificationRepository.sendOrderPlacedNotifications(order);
+                }
             } catch (Exception e) {
-                Log.e(TAG, "Error writing order to Firestore: " + e.getMessage());
-            }
-
-            // Realtime Notification dispatch
-            if (notificationRepository != null) {
-                notificationRepository.sendOrderPlacedNotifications(order);
+                Log.e(TAG, "Exception in placeOrder: ", e);
+                if (callback != null) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError(e.getMessage()));
+                }
             }
         });
     }
@@ -315,72 +340,89 @@ public class OrderRepository {
 
     public void cancelOrder(Order order, Runnable onComplete) {
         executor.execute(() -> {
-            order.setStatus("Đã hủy");
-            updateOrderStatus(order);
-            if (onComplete != null) {
-                onComplete.run();
+            try {
+                order.setStatus("Đã hủy");
+                updateOrderStatus(order);
+            } catch (Exception e) {
+                Log.e(TAG, "Lỗi khi cancelOrder: ", e);
+            } finally {
+                if (onComplete != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
             }
         });
     }
 
     public void requestReturnOrder(Order order, String note, Runnable onComplete) {
         executor.execute(() -> {
-            String noteStr = note != null ? note : "Yêu cầu trả hàng";
-            order.setStatus("Yêu cầu trả hàng");
-            order.setNote(noteStr);
-            updateOrderStatus(order);
-            if (onComplete != null) {
-                onComplete.run();
+            try {
+                String noteStr = note != null ? note : "Yêu cầu trả hàng";
+                order.setStatus("Yêu cầu trả hàng");
+                order.setNote(noteStr);
+                updateOrderStatus(order);
+            } catch (Exception e) {
+                Log.e(TAG, "Lỗi khi requestReturnOrder: ", e);
+            } finally {
+                if (onComplete != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
             }
         });
     }
 
     public void acceptReturnOrder(Order order, Runnable onComplete) {
         executor.execute(() -> {
-            order.setStatus("Đã chấp nhận");
-            updateOrderStatus(order);
-            if (onComplete != null) {
-                onComplete.run();
+            try {
+                order.setStatus("Đã chấp nhận");
+                updateOrderStatus(order);
+            } catch (Exception e) {
+                Log.e(TAG, "Lỗi khi acceptReturnOrder: ", e);
+            } finally {
+                if (onComplete != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
             }
         });
     }
 
     public void rejectReturnOrder(Order order, String reason, Runnable onComplete) {
         executor.execute(() -> {
-            order.setStatus("Đã từ chối");
-            if (reason != null && !reason.trim().isEmpty()) {
-                order.setNote("Từ chối: " + reason.trim());
-            }
-            updateOrderStatus(order);
-            if (onComplete != null) {
-                onComplete.run();
+            try {
+                order.setStatus("Đã từ chối");
+                String noteStr = (order.getNote() != null ? order.getNote() + "\n" : "") + "Từ chối: " + (reason != null ? reason.trim() : "");
+                order.setNote(noteStr);
+                updateOrderStatus(order);
+            } catch (Exception e) {
+                Log.e(TAG, "Lỗi khi rejectReturnOrder: ", e);
+            } finally {
+                if (onComplete != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
             }
         });
     }
 
     public void confirmReceivedReturnGoods(Order order, Runnable onComplete) {
         executor.execute(() -> {
-            // Restore inventory stock for each detail item
-            List<OrderDetail> details = orderDetailDao.getOrderDetailsList(order.getId());
-            if (details != null) {
-                for (OrderDetail detail : details) {
-                    productDao.increaseStock(detail.getProductId(), detail.getQuantity());
+            try {
+                order.setStatus("Đã nhận hàng trả");
+                updateOrderStatus(order);
+
+                List<OrderDetail> details = orderDetailDao.getOrderDetailsList(order.getId());
+                if (details != null) {
+                    for (OrderDetail detail : details) {
+                        productDao.increaseStock(detail.getProductId(), detail.getQuantity());
+                    }
                 }
-            }
-            order.setStatus("Đã nhận hàng trả");
-            updateOrderStatus(order);
-            if (onComplete != null) {
-                onComplete.run();
+            } catch (Exception e) {
+                Log.e(TAG, "Lỗi khi confirmReceivedReturnGoods: ", e);
+            } finally {
+                if (onComplete != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
             }
         });
     }
 
     public void confirmRefund(Order order, Runnable onComplete) {
         executor.execute(() -> {
-            order.setStatus("Đã hoàn trả");
-            updateOrderStatus(order);
-            if (onComplete != null) {
-                onComplete.run();
+            try {
+                order.setStatus("Đã hoàn tiền");
+                updateOrderStatus(order);
+            } catch (Exception e) {
+                Log.e(TAG, "Lỗi khi confirmRefund: ", e);
+            } finally {
+                if (onComplete != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
             }
         });
     }

@@ -118,9 +118,7 @@ public class LoginActivity extends AppCompatActivity {
             etPassword.setSelection(etPassword.getText().length());
         });
 
-        tvForgotPassword.setOnClickListener(v ->
-                Toast.makeText(this, "Vui lòng liên hệ Quản trị viên để đặt lại mật khẩu hoặc sử dụng tính năng Đăng ký mới.", Toast.LENGTH_LONG).show()
-        );
+        tvForgotPassword.setOnClickListener(v -> showForgotPasswordDialog());
 
         btnLogin.setOnClickListener(v -> performLogin());
 
@@ -129,6 +127,46 @@ public class LoginActivity extends AppCompatActivity {
             startActivity(intent);
         });
     }
+
+    private void showForgotPasswordDialog() {
+        EditText etResetEmail = new EditText(this);
+        etResetEmail.setHint("Nhập địa chỉ Email của bạn");
+        etResetEmail.setInputType(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        etResetEmail.setPadding(50, 40, 50, 40);
+
+        String currentAccountInput = etAccount != null ? etAccount.getText().toString().trim() : "";
+        if (android.util.Patterns.EMAIL_ADDRESS.matcher(currentAccountInput).matches()) {
+            etResetEmail.setText(currentAccountInput);
+        }
+
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Đặt lại mật khẩu")
+                .setMessage("Vui lòng nhập Email đã đăng ký để nhận liên kết đặt lại mật khẩu từ Firebase:")
+                .setView(etResetEmail)
+                .setPositiveButton("Gửi Email", (dialog, which) -> {
+                    String email = etResetEmail.getText().toString().trim();
+                    if (email.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                        Toast.makeText(LoginActivity.this, "Vui lòng nhập địa chỉ Email hợp lệ!", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    setLoading(true);
+                    com.google.firebase.auth.FirebaseAuth.getInstance().sendPasswordResetEmail(email)
+                            .addOnSuccessListener(aVoid -> {
+                                setLoading(false);
+                                Toast.makeText(LoginActivity.this, "Đã gửi email đặt lại mật khẩu đến " + email + ". Vui lòng kiểm tra hộp thư của bạn!", Toast.LENGTH_LONG).show();
+                            })
+                            .addOnFailureListener(e -> {
+                                setLoading(false);
+                                Toast.makeText(LoginActivity.this, "Không thể gửi email đặt lại mật khẩu: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            });
+                })
+                .setNegativeButton("Hủy", (dialog, which) -> dialog.dismiss())
+                .show();
+    }
+
+    private android.os.Handler loginTimeoutHandler;
+    private Runnable loginTimeoutRunnable;
+    private boolean isLoginCompleted = false;
 
     private void performLogin() {
         String account = etAccount.getText().toString().trim();
@@ -140,119 +178,336 @@ public class LoginActivity extends AppCompatActivity {
         }
 
         setLoading(true);
+        isLoginCompleted = false;
 
-        DatabaseReference usersRef = FirebaseDatabase.getInstance().getReference("users");
-        usersRef.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                if (snapshot.exists()) {
-                    for (DataSnapshot child : snapshot.getChildren()) {
-                        String email = getSnapString(child, "email");
-                        String phone = getSnapString(child, "phoneNumber", "phone");
-                        String username = getSnapString(child, "username", "uname");
-                        String fullName = getSnapString(child, "fullName", "name");
-                        String dbPassword = getSnapString(child, "password");
-                        String role = getSnapString(child, "role");
-                        boolean isLocked = getSnapBoolean(child, "locked", "isLocked");
-                        int dbId = getSnapInt(child, "id");
+        if (loginTimeoutHandler == null) {
+            loginTimeoutHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        }
+        if (loginTimeoutRunnable != null) {
+            loginTimeoutHandler.removeCallbacks(loginTimeoutRunnable);
+        }
 
-                        boolean isMatchAccount = isMatchingAccount(account, email, phone, username, fullName);
+        loginTimeoutRunnable = () -> {
+            if (!isLoginCompleted) {
+                isLoginCompleted = true;
+                setLoading(false);
+                Toast.makeText(LoginActivity.this, "Kết nối chậm hoặc không có phản hồi từ mạng. Vui lòng thử lại!", Toast.LENGTH_LONG).show();
+            }
+        };
+        loginTimeoutHandler.postDelayed(loginTimeoutRunnable, 15000);
 
-                        if (isMatchAccount) {
-                            if (isLocked) {
-                                setLoading(false);
-                                Toast.makeText(LoginActivity.this, "Tài khoản đã bị khóa", Toast.LENGTH_LONG).show();
-                                return;
-                            }
+        try {
+            checkRealtimeDatabaseLogin(account, password);
+        } catch (Exception e) {
+            Log.e("LoginActivity", "Error starting login flow", e);
+            cancelTimeoutAndFinishLogin();
+            Toast.makeText(this, "Lỗi đăng nhập: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
 
-                            if (dbPassword != null && dbPassword.equals(password)) {
-                                User user = new User(
-                                        fullName != null ? fullName : account,
-                                        email != null ? email : "",
-                                        password,
-                                        phone != null ? phone : account,
-                                        getSnapString(child, "address") != null ? getSnapString(child, "address") : "Việt Nam",
-                                        role != null ? role.toUpperCase() : "CUSTOMER"
-                                );
-                                if (dbId > 0) user.setId(dbId);
-                                user.setLocked(false);
-                                user.setGender(getSnapString(child, "gender", "gioiTinh"));
-                                user.setDateOfBirth(getSnapString(child, "dateOfBirth", "dob", "ngaySinh"));
+    private void cancelTimeoutAndFinishLogin() {
+        isLoginCompleted = true;
+        if (loginTimeoutHandler != null && loginTimeoutRunnable != null) {
+            loginTimeoutHandler.removeCallbacks(loginTimeoutRunnable);
+        }
+        runOnUiThread(() -> setLoading(false));
+    }
 
-                                onLoginSuccess(user, role);
-                                return;
-                            } else {
-                                setLoading(false);
-                                Toast.makeText(LoginActivity.this, "Tài khoản hoặc mật khẩu không chính xác!", Toast.LENGTH_LONG).show();
-                                return;
+    private void checkRealtimeDatabaseLogin(String account, String password) {
+        if (isLoginCompleted) return;
+        try {
+            DatabaseReference usersRef = FirebaseDatabase.getInstance().getReference("users");
+            usersRef.addListenerForSingleValueEvent(new ValueEventListener() {
+                @Override
+                public void onDataChange(@NonNull DataSnapshot snapshot) {
+                    if (isLoginCompleted) return;
+                    boolean wrongPasswordFound = false;
+                    try {
+                        if (snapshot.exists()) {
+                            for (DataSnapshot child : snapshot.getChildren()) {
+                                String email = getSnapString(child, "email", "mail", "userEmail");
+                                String phone = getSnapString(child, "phoneNumber", "phone", "sdt", "soDienThoai", "mobile");
+                                String username = getSnapString(child, "username", "uname", "account", "user_name", "tenDangNhap");
+                                String fullName = getSnapString(child, "fullName", "name", "ten");
+                                String dbPassword = getSnapString(child, "password", "pwd", "pass", "matKhau");
+                                String role = getSnapString(child, "role", "userRole", "vaiTro", "type");
+                                boolean isLocked = getSnapBoolean(child, "locked", "isLocked", "disabled", "status", "khoa");
+                                int dbId = getSnapInt(child, "id");
+
+                                boolean isMatchAccount = isMatchingAccount(account, email, phone, username, fullName);
+
+                                if (isMatchAccount) {
+                                    if (dbPassword != null && dbPassword.equals(password)) {
+                                        if (isLocked) {
+                                            cancelTimeoutAndFinishLogin();
+                                            Toast.makeText(LoginActivity.this, "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ Quản trị viên.", Toast.LENGTH_LONG).show();
+                                            return;
+                                        }
+
+                                        String finalRole = resolveRole(role, email, username);
+                                        User user = new User(
+                                                fullName != null && !fullName.isEmpty() ? fullName : account,
+                                                email != null ? email : "",
+                                                password,
+                                                phone != null ? phone : account,
+                                                getSnapString(child, "address") != null ? getSnapString(child, "address") : "Việt Nam",
+                                                finalRole
+                                        );
+                                        if (dbId > 0) user.setId(dbId);
+                                        user.setLocked(false);
+                                        user.setGender(getSnapString(child, "gender", "gioiTinh"));
+                                        user.setDateOfBirth(getSnapString(child, "dateOfBirth", "dob", "ngaySinh"));
+
+                                        lazyMigrateToFirebaseAuth(email, password);
+                                        saveLoginLogToFirebase(account, finalRole);
+                                        onLoginSuccess(user, finalRole);
+                                        return;
+                                    } else {
+                                        wrongPasswordFound = true;
+                                    }
+                                }
                             }
                         }
+                    } catch (Exception e) {
+                        Log.e("LoginActivity", "Error parsing Realtime DB snapshot", e);
                     }
+
+                    checkFirestoreLogin(account, password, wrongPasswordFound);
                 }
 
-                checkHardcodedOrRoomFallback(account, password);
+                @Override
+                public void onCancelled(@NonNull DatabaseError error) {
+                    if (isLoginCompleted) return;
+                    Log.e("LoginActivity", "Realtime DB cancelled: " + error.getMessage());
+                    checkFirestoreLogin(account, password, false);
+                }
+            });
+        } catch (Exception e) {
+            Log.e("LoginActivity", "Error accessing Realtime DB", e);
+            checkFirestoreLogin(account, password, false);
+        }
+    }
+
+    private void checkFirestoreLogin(String account, String password, boolean prevWrongPasswordFound) {
+        if (isLoginCompleted) return;
+        try {
+            FirebaseFirestore.getInstance().collection("users").get()
+                    .addOnSuccessListener(queryDocumentSnapshots -> {
+                        if (isLoginCompleted) return;
+                        boolean wrongPasswordFound = prevWrongPasswordFound;
+                        try {
+                            if (queryDocumentSnapshots != null && !queryDocumentSnapshots.isEmpty()) {
+                                for (com.google.firebase.firestore.QueryDocumentSnapshot doc : queryDocumentSnapshots) {
+                                    String email = doc.getString("email");
+                                    String phone = doc.getString("phoneNumber");
+                                    if (phone == null) phone = doc.getString("phone");
+                                    String username = doc.getString("username");
+                                    if (username == null) username = doc.getString("account");
+                                    String fullName = doc.getString("fullName");
+                                    if (fullName == null) fullName = doc.getString("name");
+                                    String dbPassword = doc.getString("password");
+                                    if (dbPassword == null) dbPassword = doc.getString("pwd");
+                                    String role = doc.getString("role");
+                                    Boolean isLockedObj = doc.getBoolean("locked");
+                                    if (isLockedObj == null) isLockedObj = doc.getBoolean("isLocked");
+                                    boolean isLocked = Boolean.TRUE.equals(isLockedObj);
+                                    Long idLong = doc.getLong("id");
+                                    int dbId = idLong != null ? idLong.intValue() : 0;
+
+                                    boolean isMatchAccount = isMatchingAccount(account, email, phone, username, fullName);
+                                    if (isMatchAccount) {
+                                        if (dbPassword != null && dbPassword.equals(password)) {
+                                            if (isLocked) {
+                                                cancelTimeoutAndFinishLogin();
+                                                Toast.makeText(LoginActivity.this, "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ Quản trị viên.", Toast.LENGTH_LONG).show();
+                                                return;
+                                            }
+
+                                            String finalRole = resolveRole(role, email, username);
+                                            User user = new User(
+                                                    fullName != null && !fullName.isEmpty() ? fullName : account,
+                                                    email != null ? email : "",
+                                                    password,
+                                                    phone != null ? phone : account,
+                                                    doc.getString("address") != null ? doc.getString("address") : "Việt Nam",
+                                                    finalRole
+                                            );
+                                            if (dbId > 0) user.setId(dbId);
+                                            user.setLocked(false);
+
+                                            lazyMigrateToFirebaseAuth(email, password);
+                                            saveLoginLogToFirebase(account, finalRole);
+                                            onLoginSuccess(user, finalRole);
+                                            return;
+                                        } else {
+                                            wrongPasswordFound = true;
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (Exception e) {
+                            Log.e("LoginActivity", "Error parsing Firestore doc", e);
+                        }
+
+                        checkFirebaseAuthLogin(account, password, wrongPasswordFound);
+                    })
+                    .addOnFailureListener(e -> {
+                        if (isLoginCompleted) return;
+                        Log.e("LoginActivity", "Firestore get failed: " + e.getMessage());
+                        checkFirebaseAuthLogin(account, password, prevWrongPasswordFound);
+                    });
+        } catch (Exception e) {
+            Log.e("LoginActivity", "Error accessing Firestore", e);
+            checkFirebaseAuthLogin(account, password, prevWrongPasswordFound);
+        }
+    }
+
+    private void checkFirebaseAuthLogin(String account, String password, boolean prevWrongPasswordFound) {
+        if (isLoginCompleted) return;
+        try {
+            if (android.util.Patterns.EMAIL_ADDRESS.matcher(account).matches() && password.length() >= 6) {
+                com.google.firebase.auth.FirebaseAuth.getInstance()
+                        .signInWithEmailAndPassword(account, password)
+                        .addOnSuccessListener(authResult -> {
+                            if (isLoginCompleted) return;
+                            com.google.firebase.auth.FirebaseUser fUser = authResult.getUser();
+                            String email = fUser != null && fUser.getEmail() != null ? fUser.getEmail() : account;
+                            String role = resolveRole(null, email, account);
+
+                            User user = new User(
+                                    fUser != null && fUser.getDisplayName() != null ? fUser.getDisplayName() : account,
+                                    email,
+                                    password,
+                                    "",
+                                    "Việt Nam",
+                                    role
+                            );
+                            saveLoginLogToFirebase(account, role);
+                            onLoginSuccess(user, role);
+                        })
+                        .addOnFailureListener(e -> {
+                            if (isLoginCompleted) return;
+                            checkHardcodedOrRoomFallback(account, password, prevWrongPasswordFound);
+                        });
+            } else {
+                checkHardcodedOrRoomFallback(account, password, prevWrongPasswordFound);
+            }
+        } catch (Exception e) {
+            Log.e("LoginActivity", "Error in FirebaseAuth login", e);
+            checkHardcodedOrRoomFallback(account, password, prevWrongPasswordFound);
+        }
+    }
+
+    private void checkHardcodedOrRoomFallback(String account, String password, boolean prevWrongPasswordFound) {
+        if (isLoginCompleted) return;
+
+        try {
+            if (("admin".equalsIgnoreCase(account) || "admin@shoestore.com".equalsIgnoreCase(account)) && "123456".equals(password)) {
+                User adminUser = new User("Quản trị viên", account, password, "0123456789", "Hà Nội", "ADMIN");
+                adminUser.setId(1);
+                saveLoginLogToFirebase(account, "ADMIN");
+                onLoginSuccess(adminUser, "ADMIN");
+                return;
             }
 
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                checkHardcodedOrRoomFallback(account, password);
+            if (("Nhanvien1".equalsIgnoreCase(account) || "staff@shoestore.com".equalsIgnoreCase(account)) && "123123".equals(password)) {
+                User staffUser = new User("Nguyễn Văn Staff", "staff@shoestore.com", password, "0987654321", "TP. HCM", "STAFF");
+                staffUser.setId(2);
+                saveLoginLogToFirebase(account, "STAFF");
+                onLoginSuccess(staffUser, "STAFF");
+                return;
             }
-        });
+
+            userRepository.loginCustomer(account, password, new UserRepository.OnUserResultCallback() {
+                @Override
+                public void onResult(User user) {
+                    runOnUiThread(() -> {
+                        if (isLoginCompleted) return;
+                        if (user.isLocked()) {
+                            cancelTimeoutAndFinishLogin();
+                            Toast.makeText(LoginActivity.this, "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ Quản trị viên.", Toast.LENGTH_LONG).show();
+                        } else {
+                            lazyMigrateToFirebaseAuth(user.getEmail(), password);
+                            onLoginSuccess(user, user.getRole());
+                        }
+                    });
+                }
+
+                @Override
+                public void onError(String message) {
+                    runOnUiThread(() -> {
+                        if (isLoginCompleted) return;
+                        cancelTimeoutAndFinishLogin();
+                        if (prevWrongPasswordFound) {
+                            Toast.makeText(LoginActivity.this, "Mật khẩu không chính xác! Vui lòng kiểm tra lại.", Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(LoginActivity.this, "Tài khoản chưa đăng ký hoặc thông tin không chính xác!", Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            Log.e("LoginActivity", "Error in hardcoded/room fallback", e);
+            runOnUiThread(() -> {
+                if (!isLoginCompleted) {
+                    cancelTimeoutAndFinishLogin();
+                    if (prevWrongPasswordFound) {
+                        Toast.makeText(LoginActivity.this, "Mật khẩu không chính xác! Vui lòng kiểm tra lại.", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(LoginActivity.this, "Lỗi đăng nhập: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+        }
     }
 
     private boolean isMatchingAccount(String input, String email, String phone, String username, String fullName) {
-        if (input == null || input.isEmpty()) return false;
-        String cleanInput = input.replaceAll("[^0-9a-zA-Z@.]", "").toLowerCase();
+        if (input == null || input.trim().isEmpty()) return false;
+        String cleanInput = input.trim().toLowerCase();
 
-        if (email != null && email.equalsIgnoreCase(input)) return true;
-        if (username != null && username.equalsIgnoreCase(input)) return true;
-        if (fullName != null && fullName.equalsIgnoreCase(input)) return true;
+        if (email != null && email.trim().equalsIgnoreCase(cleanInput)) return true;
+        if (username != null && username.trim().equalsIgnoreCase(cleanInput)) return true;
+        if (fullName != null && fullName.trim().equalsIgnoreCase(cleanInput)) return true;
 
         if (phone != null) {
             String cleanPhone = phone.replaceAll("[^0-9]", "");
-            if (!cleanPhone.isEmpty() && (cleanPhone.equals(cleanInput) || (cleanPhone.length() >= 9 && cleanInput.endsWith(cleanPhone)))) {
-                return true;
+            String inputPhone = cleanInput.replaceAll("[^0-9]", "");
+            if (!cleanPhone.isEmpty() && !inputPhone.isEmpty()) {
+                if (cleanPhone.equals(inputPhone) || (cleanPhone.length() >= 9 && inputPhone.endsWith(cleanPhone))) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
-    private void checkHardcodedOrRoomFallback(String account, String password) {
-        if (("admin".equalsIgnoreCase(account) || "admin@shoestore.com".equalsIgnoreCase(account)) && "123456".equals(password)) {
-            User adminUser = new User("Quản trị viên", account, password, "0123456789", "Hà Nội", "ADMIN");
-            adminUser.setId(1);
-            saveLoginLogToFirebase(account, "ADMIN");
-            onLoginSuccess(adminUser, "ADMIN");
+    private String resolveRole(String role, String email, String username) {
+        if (role != null && !role.trim().isEmpty()) {
+            return role.trim().toUpperCase();
+        }
+        if (email != null) {
+            if ("admin@shoestore.com".equalsIgnoreCase(email.trim())) return "ADMIN";
+            if ("staff@shoestore.com".equalsIgnoreCase(email.trim())) return "STAFF";
+        }
+        if (username != null) {
+            if ("admin".equalsIgnoreCase(username.trim())) return "ADMIN";
+            if ("nhanvien1".equalsIgnoreCase(username.trim())) return "STAFF";
+        }
+        return "CUSTOMER";
+    }
+
+    private void lazyMigrateToFirebaseAuth(String email, String password) {
+        if (email == null || email.trim().isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
             return;
         }
+        if (password == null || password.length() < 6) return;
 
-        if (("Nhanvien1".equalsIgnoreCase(account) || "staff@shoestore.com".equalsIgnoreCase(account)) && "123123".equals(password)) {
-            User staffUser = new User("Nguyễn Văn Staff", "staff@shoestore.com", password, "0987654321", "TP. HCM", "STAFF");
-            staffUser.setId(2);
-            saveLoginLogToFirebase(account, "STAFF");
-            onLoginSuccess(staffUser, "STAFF");
-            return;
-        }
-
-        userRepository.loginCustomer(account, password, new UserRepository.OnUserResultCallback() {
-            @Override
-            public void onResult(User user) {
-                runOnUiThread(() -> {
-                    if (user.isLocked()) {
-                        setLoading(false);
-                        Toast.makeText(LoginActivity.this, "Tài khoản đã bị khóa", Toast.LENGTH_LONG).show();
-                    } else {
-                        onLoginSuccess(user, user.getRole());
-                    }
-                });
-            }
-
-            @Override
-            public void onError(String message) {
-                runOnUiThread(() -> {
-                    setLoading(false);
-                    Toast.makeText(LoginActivity.this, "Tài khoản hoặc mật khẩu không chính xác! Vui lòng kiểm tra lại.", Toast.LENGTH_LONG).show();
-                });
+        com.google.firebase.auth.FirebaseAuth mAuth = com.google.firebase.auth.FirebaseAuth.getInstance();
+        mAuth.signInWithEmailAndPassword(email.trim(), password).addOnFailureListener(e -> {
+            if (e instanceof com.google.firebase.auth.FirebaseAuthInvalidUserException) {
+                mAuth.createUserWithEmailAndPassword(email.trim(), password)
+                        .addOnSuccessListener(authResult -> Log.d("LazyMigrate", "Lazy migrated user to FirebaseAuth: " + email))
+                        .addOnFailureListener(err -> Log.e("LazyMigrate", "Lazy migration failed: " + err.getMessage()));
             }
         });
     }
@@ -261,12 +516,18 @@ public class LoginActivity extends AppCompatActivity {
         userRepository.syncUserFromFirebase(user, new UserRepository.OnUserResultCallback() {
             @Override
             public void onResult(User syncedUser) {
-                runOnUiThread(() -> completeLoginFlow(syncedUser, role));
+                runOnUiThread(() -> {
+                    cancelTimeoutAndFinishLogin();
+                    completeLoginFlow(syncedUser, role);
+                });
             }
 
             @Override
             public void onError(String message) {
-                runOnUiThread(() -> completeLoginFlow(user, role));
+                runOnUiThread(() -> {
+                    cancelTimeoutAndFinishLogin();
+                    completeLoginFlow(user, role);
+                });
             }
         });
     }
