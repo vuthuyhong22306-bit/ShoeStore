@@ -326,6 +326,7 @@
 
         <!-- Section 5: Stock Summary by Size / Color Section -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardStockSummary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_margin="16dp"
