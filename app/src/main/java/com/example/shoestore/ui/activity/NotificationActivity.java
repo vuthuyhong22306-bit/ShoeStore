@@ -75,6 +75,12 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
 
         if (btnMarkAllRead != null) {
             btnMarkAllRead.setOnClickListener(v -> {
+                if (adapter.getItemCount() == 0) {
+                    Toast.makeText(this, "Không có thông báo nào", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                notificationRepository.markAllAsRead(currentUserId, currentRole);
+                Toast.makeText(this, "Đã đánh dấu đọc tất cả thông báo", Toast.LENGTH_SHORT).show();
                 btnMarkAllRead.setEnabled(false);
                 notificationRepository.markAllAsRead(currentUserId, currentRole, () -> {
                     btnMarkAllRead.setEnabled(true);
@@ -85,8 +91,16 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
 
         if (btnDeleteAll != null) {
             btnDeleteAll.setOnClickListener(v -> {
-                new AlertDialog.Builder(this)
+                if (adapter.getItemCount() == 0) {
+                    Toast.makeText(this, "Không có thông báo nào", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                         .setTitle("Xóa tất cả thông báo")
+                        .setMessage("Bạn có chắc chắn muốn xóa tất cả thông báo không?")
+                        .setPositiveButton("Xóa", (dialog, which) -> {
+                            notificationRepository.deleteAllForUser(currentUserId, currentRole);
+                            Toast.makeText(this, "Đã xóa tất cả thông báo", Toast.LENGTH_SHORT).show();
                         .setMessage("Bạn có chắc muốn xóa tất cả thông báo?")
                         .setPositiveButton("Xóa", (dialog, which) -> {
                             btnDeleteAll.setEnabled(false);
