@@ -204,12 +204,16 @@ public class ProductRepository {
 
     public void deleteCategory(Category category, OnDeleteCategoryCallback callback) {
         executor.execute(() -> {
-            int count = categoryDao.getProductCountByCategory(category.getId());
-            if (count > 0) {
-                callback.onError("Không thể xóa danh mục đang có sản phẩm");
-            } else {
-                categoryDao.delete(category);
-                callback.onSuccess();
+            try {
+                int count = categoryDao.getProductCountByCategory(category.getId());
+                if (count > 0) {
+                    if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Không thể xóa danh mục đang có sản phẩm"));
+                } else {
+                    categoryDao.delete(category);
+                    if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(callback::onSuccess);
+                }
+            } catch (Exception e) {
+                if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Lỗi khi xóa: " + e.getMessage()));
             }
         });
     }

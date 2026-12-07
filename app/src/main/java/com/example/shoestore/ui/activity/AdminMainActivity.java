@@ -34,9 +34,13 @@ public class AdminMainActivity extends AppCompatActivity {
     private ActivityAdminMainBinding binding;
     private OrderRepository orderRepository;
     private ProductRepository productRepository;
+
+    private enum ChartMode { DAILY, MONTHLY, YEARLY }
+    private ChartMode currentChartMode = ChartMode.DAILY;
+
     private List<RevenueByDate> dailyData = new ArrayList<>();
     private List<RevenueByDate> monthlyData = new ArrayList<>();
-    private boolean isDailySelected = true;
+    private List<RevenueByDate> yearlyData = new ArrayList<>();
 
     private List<Order> cachedOrders = new ArrayList<>();
     private List<OrderDetail> cachedOrderDetails = new ArrayList<>();
@@ -51,6 +55,9 @@ public class AdminMainActivity extends AppCompatActivity {
         if (getSupportActionBar() != null) {
             getSupportActionBar().hide();
         }
+
+        // Subscribe to FCM topic for new order notifications
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("staff_orders");
 
         orderRepository = new OrderRepository(getApplication());
         productRepository = new ProductRepository(getApplication());
@@ -109,15 +116,25 @@ public class AdminMainActivity extends AppCompatActivity {
         // Revenue Chart Data & Toggle Chips
         orderRepository.getDailyRevenue().observe(this, data -> {
             dailyData = data != null ? data : new ArrayList<>();
-            if (isDailySelected) {
+            if (currentChartMode == ChartMode.DAILY) {
                 binding.adminBarChartView.setData(dailyData);
+                populateRevenueDetailsList(binding.layoutAdminRevenueDetailsList, binding.tvAdminChartDetailTitle, dailyData, ChartMode.DAILY);
             }
         });
 
         orderRepository.getMonthlyRevenue().observe(this, data -> {
             monthlyData = data != null ? data : new ArrayList<>();
-            if (!isDailySelected) {
+            if (currentChartMode == ChartMode.MONTHLY) {
                 binding.adminBarChartView.setData(monthlyData);
+                populateRevenueDetailsList(binding.layoutAdminRevenueDetailsList, binding.tvAdminChartDetailTitle, monthlyData, ChartMode.MONTHLY);
+            }
+        });
+
+        orderRepository.getYearlyRevenue().observe(this, data -> {
+            yearlyData = data != null ? data : new ArrayList<>();
+            if (currentChartMode == ChartMode.YEARLY) {
+                binding.adminBarChartView.setData(yearlyData);
+                populateRevenueDetailsList(binding.layoutAdminRevenueDetailsList, binding.tvAdminChartDetailTitle, yearlyData, ChartMode.YEARLY);
             }
         });
 
@@ -301,30 +318,105 @@ public class AdminMainActivity extends AppCompatActivity {
 
     private void setupChartToggleChips() {
         binding.btnChartDaily.setOnClickListener(v -> {
-            isDailySelected = true;
-            binding.btnChartDaily.setBackgroundResource(R.drawable.bg_admin_chip_selected);
-            binding.btnChartDaily.setTextColor(Color.WHITE);
-            binding.btnChartDaily.setTypeface(null, android.graphics.Typeface.BOLD);
-
-            binding.btnChartMonthly.setBackgroundResource(R.drawable.bg_admin_chip_unselected);
-            binding.btnChartMonthly.setTextColor(Color.parseColor("#1F2023"));
-            binding.btnChartMonthly.setTypeface(null, android.graphics.Typeface.NORMAL);
-
+            currentChartMode = ChartMode.DAILY;
+            setChartChipSelected(binding.btnChartDaily, true);
+            setChartChipSelected(binding.btnChartMonthly, false);
+            setChartChipSelected(binding.btnChartYearly, false);
             binding.adminBarChartView.setData(dailyData);
+            populateRevenueDetailsList(binding.layoutAdminRevenueDetailsList, binding.tvAdminChartDetailTitle, dailyData, ChartMode.DAILY);
         });
 
         binding.btnChartMonthly.setOnClickListener(v -> {
-            isDailySelected = false;
-            binding.btnChartMonthly.setBackgroundResource(R.drawable.bg_admin_chip_selected);
-            binding.btnChartMonthly.setTextColor(Color.WHITE);
-            binding.btnChartMonthly.setTypeface(null, android.graphics.Typeface.BOLD);
-
-            binding.btnChartDaily.setBackgroundResource(R.drawable.bg_admin_chip_unselected);
-            binding.btnChartDaily.setTextColor(Color.parseColor("#1F2023"));
-            binding.btnChartDaily.setTypeface(null, android.graphics.Typeface.NORMAL);
-
+            currentChartMode = ChartMode.MONTHLY;
+            setChartChipSelected(binding.btnChartDaily, false);
+            setChartChipSelected(binding.btnChartMonthly, true);
+            setChartChipSelected(binding.btnChartYearly, false);
             binding.adminBarChartView.setData(monthlyData);
+            populateRevenueDetailsList(binding.layoutAdminRevenueDetailsList, binding.tvAdminChartDetailTitle, monthlyData, ChartMode.MONTHLY);
         });
+
+        binding.btnChartYearly.setOnClickListener(v -> {
+            currentChartMode = ChartMode.YEARLY;
+            setChartChipSelected(binding.btnChartDaily, false);
+            setChartChipSelected(binding.btnChartMonthly, false);
+            setChartChipSelected(binding.btnChartYearly, true);
+            binding.adminBarChartView.setData(yearlyData);
+            populateRevenueDetailsList(binding.layoutAdminRevenueDetailsList, binding.tvAdminChartDetailTitle, yearlyData, ChartMode.YEARLY);
+        });
+    }
+
+    private void populateRevenueDetailsList(android.widget.LinearLayout container, android.widget.TextView titleView, List<RevenueByDate> list, ChartMode mode) {
+        if (container == null) return;
+        container.removeAllViews();
+
+        if (titleView != null) {
+            switch (mode) {
+                case DAILY:
+                    titleView.setText("Chi tiết doanh thu theo ngày:");
+                    break;
+                case MONTHLY:
+                    titleView.setText("Chi tiết doanh thu theo tháng:");
+                    break;
+                case YEARLY:
+                    titleView.setText("Chi tiết doanh thu theo năm:");
+                    break;
+            }
+        }
+
+        if (list == null || list.isEmpty()) {
+            android.widget.TextView emptyTv = new android.widget.TextView(this);
+            emptyTv.setText("Chưa có đơn hàng hoàn thành nào trong khoảng thời gian này.");
+            emptyTv.setTextSize(12f);
+            emptyTv.setTextColor(Color.parseColor("#8A8A8E"));
+            emptyTv.setPadding(0, 8, 0, 8);
+            container.addView(emptyTv);
+            return;
+        }
+
+        DecimalFormat fmt = new DecimalFormat("#,###");
+
+        for (int i = 0; i < list.size(); i++) {
+            RevenueByDate item = list.get(i);
+            View rowView = getLayoutInflater().inflate(R.layout.item_revenue_detail, container, false);
+
+            android.widget.TextView tvDate = rowView.findViewById(R.id.tvRevenueDate);
+            android.widget.TextView tvOrderCount = rowView.findViewById(R.id.tvRevenueOrderCount);
+            android.widget.TextView tvAmount = rowView.findViewById(R.id.tvRevenueAmount);
+
+            String datePrefix = "";
+            if (mode == ChartMode.DAILY) {
+                datePrefix = "Ngày ";
+            } else if (mode == ChartMode.MONTHLY) {
+                datePrefix = "Tháng ";
+            } else if (mode == ChartMode.YEARLY) {
+                datePrefix = "Năm ";
+            }
+
+            if (tvDate != null) {
+                tvDate.setText(datePrefix + (item.getDate() != null ? item.getDate() : ""));
+            }
+            if (tvOrderCount != null) {
+                tvOrderCount.setText(item.getOrderCount() + " đơn");
+            }
+            if (tvAmount != null) {
+                tvAmount.setText(fmt.format(item.getRevenue()).replace(',', '.') + "đ");
+            }
+
+            container.addView(rowView);
+        }
+    }
+
+    private void setChartChipSelected(android.widget.TextView btn, boolean isSelected) {
+        if (btn == null) return;
+        if (isSelected) {
+            btn.setBackgroundResource(R.drawable.bg_admin_chip_selected);
+            btn.setTextColor(Color.WHITE);
+            btn.setTypeface(null, android.graphics.Typeface.BOLD);
+        } else {
+            btn.setBackgroundResource(R.drawable.bg_admin_chip_unselected);
+            btn.setTextColor(Color.parseColor("#1F2023"));
+            btn.setTypeface(null, android.graphics.Typeface.NORMAL);
+        }
     }
 
     private static class ProductSales {

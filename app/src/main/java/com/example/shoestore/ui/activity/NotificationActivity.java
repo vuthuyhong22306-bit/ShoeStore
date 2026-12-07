@@ -81,6 +81,11 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
                 }
                 notificationRepository.markAllAsRead(currentUserId, currentRole);
                 Toast.makeText(this, "Đã đánh dấu đọc tất cả thông báo", Toast.LENGTH_SHORT).show();
+                btnMarkAllRead.setEnabled(false);
+                notificationRepository.markAllAsRead(currentUserId, currentRole, () -> {
+                    btnMarkAllRead.setEnabled(true);
+                    Toast.makeText(this, "Đã đánh dấu đọc tất cả thông báo", Toast.LENGTH_SHORT).show();
+                });
             });
         }
 
@@ -169,7 +174,7 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
 
                 NotificationItem item = adapter.getItemAt(position);
                 if (item != null) {
-                    notificationRepository.deleteNotification(item.getId());
+                    notificationRepository.deleteNotification(item.getId(), currentUserId);
                     Snackbar.make(findViewById(android.R.id.content), "Đã xóa thông báo", Snackbar.LENGTH_SHORT).show();
                 }
             }
@@ -216,7 +221,9 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
     @Override
     public void onNotificationClick(NotificationItem notification) {
         if (notification == null) return;
-        notificationRepository.markAsRead(notification.getId());
+        if (!notification.isRead()) {
+            notificationRepository.markAsRead(notification.getId(), currentUserId);
+        }
 
         if (notification.getOrderId() > 0) {
             Intent intent = new Intent(this, OrderDetailActivity.class);
@@ -228,6 +235,6 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
     @Override
     public void onNotificationDelete(NotificationItem notification) {
         if (notification == null) return;
-        notificationRepository.deleteNotification(notification.getId());
+        notificationRepository.deleteNotification(notification.getId(), currentUserId);
     }
 }

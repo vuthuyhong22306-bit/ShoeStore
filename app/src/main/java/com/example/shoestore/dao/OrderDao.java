@@ -46,14 +46,18 @@ public interface OrderDao {
     Order getOrderByIdDirect(int id);
 
     @Query("SELECT SUM(totalAmount) FROM orders WHERE status = 'Đã hoàn thành'")
+    @Query("SELECT COALESCE(SUM(totalAmount), 0.0) FROM orders WHERE status = 'Đã hoàn thành'")
     LiveData<Double> getTotalRevenue();
 
-    @Query("SELECT COUNT(*) FROM orders")
+    @Query("SELECT COALESCE(COUNT(*), 0) FROM orders WHERE status = 'Đã hoàn thành'")
     LiveData<Integer> getTotalOrders();
 
-    @Query("SELECT strftime('%Y-%m-%d', orderDate / 1000, 'unixepoch', 'localtime') AS date, SUM(totalAmount) AS revenue, COUNT(*) AS orderCount FROM orders WHERE status = 'Đã hoàn thành' GROUP BY date ORDER BY date DESC")
+    @Query("SELECT strftime('%d/%m/%Y', orderDate / 1000, 'unixepoch', 'localtime') AS date, COALESCE(SUM(totalAmount), 0.0) AS revenue, COUNT(*) AS orderCount FROM orders WHERE status = 'Đã hoàn thành' GROUP BY strftime('%Y-%m-%d', orderDate / 1000, 'unixepoch', 'localtime') ORDER BY MIN(orderDate) DESC")
     LiveData<List<RevenueByDate>> getDailyRevenue();
 
-    @Query("SELECT strftime('%m/%Y', orderDate / 1000, 'unixepoch', 'localtime') AS date, SUM(totalAmount) AS revenue, COUNT(*) AS orderCount FROM orders WHERE status = 'Đã hoàn thành' GROUP BY date ORDER BY orderDate DESC")
+    @Query("SELECT strftime('%m/%Y', orderDate / 1000, 'unixepoch', 'localtime') AS date, COALESCE(SUM(totalAmount), 0.0) AS revenue, COUNT(*) AS orderCount FROM orders WHERE status = 'Đã hoàn thành' GROUP BY strftime('%Y-%m', orderDate / 1000, 'unixepoch', 'localtime') ORDER BY MIN(orderDate) DESC")
     LiveData<List<RevenueByDate>> getMonthlyRevenue();
+
+    @Query("SELECT strftime('%Y', orderDate / 1000, 'unixepoch', 'localtime') AS date, COALESCE(SUM(totalAmount), 0.0) AS revenue, COUNT(*) AS orderCount FROM orders WHERE status = 'Đã hoàn thành' GROUP BY strftime('%Y', orderDate / 1000, 'unixepoch', 'localtime') ORDER BY MIN(orderDate) DESC")
+    LiveData<List<RevenueByDate>> getYearlyRevenue();
 }
