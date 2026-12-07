@@ -108,9 +108,14 @@ public class BarChartView extends View {
             canvas.drawRoundRect(barRect, 10f, 10f, p);
 
             textPaint.setTextAlign(Paint.Align.CENTER);
-            textPaint.setTextSize(30f);
-            String label = (i < WEEKDAY_LABELS.length) ? WEEKDAY_LABELS[i] : item.getDate();
-            canvas.drawText(label != null ? label : "", left + barWidth / 2f, height - paddingBottom + 45f, textPaint);
+            textPaint.setTextSize(26f);
+            String label = item.getDate() != null ? item.getDate() : "";
+            if (label.length() == 10 && label.contains("/")) {
+                label = label.substring(0, 5); // "28/11"
+            } else if (label.length() == 7 && label.contains("/")) {
+                label = "T" + label.substring(0, 2); // "T11"
+            }
+            canvas.drawText(label, left + barWidth / 2f, height - paddingBottom + 42f, textPaint);
         }
     }
 

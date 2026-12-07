@@ -449,6 +449,10 @@ public class OrderRepository {
         return orderDao.getMonthlyRevenue();
     }
 
+    public LiveData<List<RevenueByDate>> getYearlyRevenue() {
+        return orderDao.getYearlyRevenue();
+    }
+
     public interface OnOrderCallback {
         void onSuccess();
         default void onError(String message) {}
