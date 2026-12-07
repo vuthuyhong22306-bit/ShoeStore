@@ -16,7 +16,7 @@ public class NotificationItem {
     private String content;
     private String message;
     private int orderId;
-    private String targetRole; // "CUSTOMER", "STAFF", "ADMIN", "ALL"
+    private String targetRole; // "CUSTOMER", "STAFF", "ADMIN"
     private String targetUserId; // "123" or ""
     private long timestamp;
     private boolean read;
@@ -28,7 +28,7 @@ public class NotificationItem {
         this.id = String.valueOf(System.currentTimeMillis());
         this.timestamp = System.currentTimeMillis();
         this.read = false;
-        this.targetRole = "ALL";
+        this.targetRole = "CUSTOMER";
         this.targetUserId = "";
         this.type = "GENERAL";
         this.readBy = new java.util.HashMap<>();
@@ -42,7 +42,7 @@ public class NotificationItem {
         this.orderId = orderId;
         this.targetRole = targetRole;
         this.targetUserId = targetUserId;
-        this.timestamp = timestamp;
+        this.timestamp = timestamp > 0 ? timestamp : System.currentTimeMillis();
         this.read = read;
         this.type = type;
         this.readBy = new java.util.HashMap<>();
@@ -52,15 +52,12 @@ public class NotificationItem {
     @NonNull
     public String getId() { return id; }
     public void setId(@NonNull String id) { this.id = id; }
-    public String getTitle() { 
-        if (title != null && !title.isEmpty()) return title;
-        return "Thông báo mới";
-    }
+    public String getTitle() { return title != null ? title : ""; }
     public void setTitle(String title) { this.title = title; }
     public String getContent() { 
         if (content != null && !content.isEmpty()) return content;
         if (message != null && !message.isEmpty()) return message;
-        return "Bạn có một thông báo mới từ hệ thống.";
+        return "";
     }
     public void setContent(String content) { this.content = content; }
     public String getMessage() { return message; }
@@ -81,4 +78,18 @@ public class NotificationItem {
     public void setReadBy(java.util.Map<String, Boolean> readBy) { this.readBy = readBy; }
     public java.util.Map<String, Boolean> getDeletedBy() { return deletedBy; }
     public void setDeletedBy(java.util.Map<String, Boolean> deletedBy) { this.deletedBy = deletedBy; }
+
+    public boolean isReadForUser(String userId) {
+        if (userId != null && readBy != null && Boolean.TRUE.equals(readBy.get(userId))) {
+            return true;
+        }
+        return read;
+    }
+
+    public boolean isDeletedForUser(String userId) {
+        if (userId != null && deletedBy != null && Boolean.TRUE.equals(deletedBy.get(userId))) {
+            return true;
+        }
+        return false;
+    }
 }

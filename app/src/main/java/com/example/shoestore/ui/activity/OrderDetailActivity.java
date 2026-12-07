@@ -105,25 +105,40 @@ public class OrderDetailActivity extends AppCompatActivity {
     }
 
     private void showUpdateStatusDialog() {
+        if (currentOrder == null) return;
+        String status = currentOrder.getStatus() != null ? currentOrder.getStatus() : "Chờ xác nhận";
+
         String nextStatus = "";
-        if ("Chờ xác nhận".equals(currentOrder.getStatus())) {
+        if ("Chờ xác nhận".equalsIgnoreCase(status)) {
             nextStatus = "Đang giao";
-        } else if ("Đang giao".equals(currentOrder.getStatus())) {
+        } else if ("Đang giao".equalsIgnoreCase(status)) {
             nextStatus = "Đã hoàn thành";
         }
 
-        if (nextStatus.isEmpty()) return;
+        final String finalNextStatus = nextStatus;
+        java.util.List<String> options = new java.util.ArrayList<>();
+        if (!finalNextStatus.isEmpty()) {
+            options.add("Chuyển sang " + finalNextStatus);
+        }
+        options.add("Xem danh mục đơn " + status);
 
-        final String statusToUpdate = nextStatus;
+        String[] optionsArray = options.toArray(new String[0]);
         new AlertDialog.Builder(this)
-                .setTitle("Cập nhật trạng thái")
-                .setMessage("Chuyển trạng thái đơn hàng sang: " + statusToUpdate + "?")
-                .setPositiveButton("Cập nhật", (dialog, which) -> {
-                    currentOrder.setStatus(statusToUpdate);
-                    orderRepository.updateOrderStatus(currentOrder);
-                    Toast.makeText(this, "Đã cập nhật trạng thái", Toast.LENGTH_SHORT).show();
+                .setTitle("Cập nhật đơn hàng #DH" + String.format(Locale.getDefault(), "%04d", currentOrder.getId()))
+                .setItems(optionsArray, (dialog, which) -> {
+                    String selectedOption = optionsArray[which];
+                    if (selectedOption.startsWith("Chuyển sang")) {
+                        currentOrder.setStatus(finalNextStatus);
+                        orderRepository.updateOrderStatus(currentOrder);
+                        Toast.makeText(this, "Đã cập nhật đơn hàng sang " + finalNextStatus, Toast.LENGTH_SHORT).show();
+                    } else if (selectedOption.startsWith("Xem danh mục")) {
+                        android.content.Intent intent = new android.content.Intent(this, ManageOrdersActivity.class);
+                        intent.putExtra("TARGET_STATUS", status);
+                        intent.putExtra("ORDER_ID", currentOrder.getId());
+                        startActivity(intent);
+                    }
                 })
-                .setNegativeButton("Hủy", null)
+                .setNegativeButton("Đóng", null)
                 .show();
     }
 

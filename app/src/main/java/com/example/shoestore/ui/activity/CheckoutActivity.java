@@ -790,7 +790,13 @@ public class CheckoutActivity extends AppCompatActivity {
                     new AlertDialog.Builder(CheckoutActivity.this)
                             .setTitle("Đặt hàng thành công! 🎉")
                             .setMessage(msg)
-                            .setPositiveButton("Xem đơn hàng", (dialog, which) -> finish())
+                            .setPositiveButton("Xem đơn hàng", (dialog, which) -> {
+                                Intent intent = new Intent(CheckoutActivity.this, CustomerMainActivity.class);
+                                intent.putExtra(LoginActivity.EXTRA_TARGET_TAB, R.id.nav_orders);
+                                intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                                startActivity(intent);
+                                finish();
+                            })
                             .setCancelable(false)
                             .show();
                 });

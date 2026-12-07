@@ -24,10 +24,15 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
     }
 
     private List<NotificationItem> list = new ArrayList<>();
+    private String currentUserId = "";
     private final OnNotificationClickListener listener;
 
     public NotificationAdapter(OnNotificationClickListener listener) {
         this.listener = listener;
+    }
+
+    public void setCurrentUserId(String currentUserId) {
+        this.currentUserId = currentUserId != null ? currentUserId : "";
     }
 
     public void setNotifications(List<NotificationItem> notifications) {
@@ -82,20 +87,36 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
             if (tvContent != null) tvContent.setText(item.getContent());
 
             if (tvTimestamp != null) {
+                long ts = item.getTimestamp() > 0 ? item.getTimestamp() : System.currentTimeMillis();
                 CharSequence timeAgo = DateUtils.getRelativeTimeSpanString(
-                        item.getTimestamp(),
+                        ts,
                         System.currentTimeMillis(),
                         DateUtils.MINUTE_IN_MILLIS
                 );
                 tvTimestamp.setText(timeAgo);
             }
 
-            if (!item.isRead()) {
+            boolean isRead = item.isReadForUser(currentUserId);
+            if (!isRead) {
                 if (dotUnread != null) dotUnread.setVisibility(View.VISIBLE);
                 if (layoutContainer != null) layoutContainer.setBackgroundColor(Color.parseColor("#FFF5F5"));
+                if (tvTitle != null) {
+                    tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+                    tvTitle.setTextColor(Color.parseColor("#111111"));
+                }
+                if (tvContent != null) {
+                    tvContent.setTextColor(Color.parseColor("#333333"));
+                }
             } else {
                 if (dotUnread != null) dotUnread.setVisibility(View.GONE);
                 if (layoutContainer != null) layoutContainer.setBackgroundColor(Color.parseColor("#FFFFFF"));
+                if (tvTitle != null) {
+                    tvTitle.setTypeface(null, android.graphics.Typeface.NORMAL);
+                    tvTitle.setTextColor(Color.parseColor("#666666"));
+                }
+                if (tvContent != null) {
+                    tvContent.setTextColor(Color.parseColor("#777777"));
+                }
             }
 
             if (tvActionHint != null) {

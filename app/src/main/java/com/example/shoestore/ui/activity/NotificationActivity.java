@@ -68,6 +68,7 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
         currentRole = SharedPrefManager.getInstance(this).getUserRole();
 
         adapter = new NotificationAdapter(this);
+        adapter.setCurrentUserId(currentUserId);
         if (rvNotifications != null) {
             rvNotifications.setAdapter(adapter);
             setupSwipeToDelete();
@@ -81,11 +82,6 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
                 }
                 notificationRepository.markAllAsRead(currentUserId, currentRole);
                 Toast.makeText(this, "Đã đánh dấu đọc tất cả thông báo", Toast.LENGTH_SHORT).show();
-                btnMarkAllRead.setEnabled(false);
-                notificationRepository.markAllAsRead(currentUserId, currentRole, () -> {
-                    btnMarkAllRead.setEnabled(true);
-                    Toast.makeText(this, "Đã đánh dấu đọc tất cả thông báo", Toast.LENGTH_SHORT).show();
-                });
             });
         }
 
@@ -97,10 +93,6 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
                 }
                 new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                         .setTitle("Xóa tất cả thông báo")
-                        .setMessage("Bạn có chắc chắn muốn xóa tất cả thông báo không?")
-                        .setPositiveButton("Xóa", (dialog, which) -> {
-                            notificationRepository.deleteAllForUser(currentUserId, currentRole);
-                            Toast.makeText(this, "Đã xóa tất cả thông báo", Toast.LENGTH_SHORT).show();
                         .setMessage("Bạn có chắc muốn xóa tất cả thông báo?")
                         .setPositiveButton("Xóa", (dialog, which) -> {
                             btnDeleteAll.setEnabled(false);
@@ -221,9 +213,14 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
     @Override
     public void onNotificationClick(NotificationItem notification) {
         if (notification == null) return;
-        if (!notification.isRead()) {
-            notificationRepository.markAsRead(notification.getId(), currentUserId);
+        notification.setRead(true);
+        if (notification.getReadBy() == null) {
+            notification.setReadBy(new java.util.HashMap<>());
         }
+        notification.getReadBy().put(currentUserId, true);
+        adapter.notifyDataSetChanged();
+
+        notificationRepository.markAsRead(notification.getId(), currentUserId);
 
         if (notification.getOrderId() > 0) {
             Intent intent = new Intent(this, OrderDetailActivity.class);
