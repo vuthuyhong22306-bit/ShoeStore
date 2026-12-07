@@ -146,7 +146,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Tổng số đơn hàng"
+                            android:text="Tổng đơn đã bán"
                             android:textSize="12sp"
                             android:textColor="#9A9A9E" />
 
@@ -185,7 +185,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Tổng doanh thu (đã trừ hoàn tiền)"
+                            android:text="Tổng doanh thu thực tế"
                             android:textSize="11sp"
                             android:textColor="#FFFFFF" />
 
@@ -252,7 +252,7 @@
                             android:layout_height="32dp"
                             android:background="@drawable/bg_admin_chip_selected"
                             android:gravity="center"
-                            android:paddingHorizontal="14dp"
+                            android:paddingHorizontal="10dp"
                             android:text="Theo ngày"
                             android:textColor="#FFFFFF"
                             android:textSize="12sp"
@@ -262,11 +262,23 @@
                             android:id="@+id/btnChartMonthly"
                             android:layout_width="wrap_content"
                             android:layout_height="32dp"
-                            android:layout_marginStart="6dp"
+                            android:layout_marginStart="4dp"
                             android:background="@drawable/bg_admin_chip_unselected"
                             android:gravity="center"
-                            android:paddingHorizontal="14dp"
+                            android:paddingHorizontal="10dp"
                             android:text="Theo tháng"
+                            android:textColor="#1F2023"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btnChartYearly"
+                            android:layout_width="wrap_content"
+                            android:layout_height="32dp"
+                            android:layout_marginStart="4dp"
+                            android:background="@drawable/bg_admin_chip_unselected"
+                            android:gravity="center"
+                            android:paddingHorizontal="10dp"
+                            android:text="Theo năm"
                             android:textColor="#1F2023"
                             android:textSize="12sp" />
 
@@ -279,6 +291,29 @@
                     android:layout_width="match_parent"
                     android:layout_height="120dp"
                     android:layout_marginTop="14dp" />
+
+                <!-- Revenue Details Container Below Chart -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="12dp"
+                    android:background="#EEEEEE" />
+
+                <TextView
+                    android:id="@+id/tvAdminChartDetailTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Chi tiết doanh thu:"
+                    android:textColor="#1F2023"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp" />
+
+                <LinearLayout
+                    android:id="@+id/layoutAdminRevenueDetailsList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
 
             </LinearLayout>
 

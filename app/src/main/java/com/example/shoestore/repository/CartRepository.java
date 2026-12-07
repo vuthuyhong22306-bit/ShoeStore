@@ -45,20 +45,24 @@ public class CartRepository {
             return;
         }
         executor.execute(() -> {
-            CartItem existing = cartItemDao.getExistingItem(item.getUserId(), item.getProductId(), item.getSize(), item.getColor());
-            int currentQty = existing != null ? existing.getQuantity() : 0;
-            if (currentQty + item.getQuantity() > productStock) {
-                if (callback != null) callback.onError("Số lượng vượt quá tồn kho (Tồn kho: " + productStock + ")");
-            } else {
-                if (existing != null) {
-                    existing.setQuantity(existing.getQuantity() + item.getQuantity());
-                    cartItemDao.update(existing);
-                    syncSingleItemToFirebase(existing);
+            try {
+                CartItem existing = cartItemDao.getExistingItem(item.getUserId(), item.getProductId(), item.getSize(), item.getColor());
+                int currentQty = existing != null ? existing.getQuantity() : 0;
+                if (currentQty + item.getQuantity() > productStock) {
+                    if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Số lượng vượt quá tồn kho (Tồn kho: " + productStock + ")"));
                 } else {
-                    cartItemDao.insert(item);
-                    syncSingleItemToFirebase(item);
+                    if (existing != null) {
+                        existing.setQuantity(existing.getQuantity() + item.getQuantity());
+                        cartItemDao.update(existing);
+                        syncSingleItemToFirebase(existing);
+                    } else {
+                        cartItemDao.insert(item);
+                        syncSingleItemToFirebase(item);
+                    }
+                    if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(callback::onSuccess);
                 }
-                if (callback != null) callback.onSuccess();
+            } catch (Exception e) {
+                if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Lỗi: " + e.getMessage()));
             }
         });
     }
@@ -66,12 +70,16 @@ public class CartRepository {
     public void updateCartItem(CartItem item, int productStock, OnCartActionCallback callback) {
         if (item.getUserId() <= 0) return;
         executor.execute(() -> {
-            if (item.getQuantity() > productStock) {
-                if (callback != null) callback.onError("Số lượng vượt quá tồn kho (Tồn kho: " + productStock + ")");
-            } else {
-                cartItemDao.update(item);
-                syncSingleItemToFirebase(item);
-                if (callback != null) callback.onSuccess();
+            try {
+                if (item.getQuantity() > productStock) {
+                    if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Số lượng vượt quá tồn kho (Tồn kho: " + productStock + ")"));
+                } else {
+                    cartItemDao.update(item);
+                    syncSingleItemToFirebase(item);
+                    if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(callback::onSuccess);
+                }
+            } catch (Exception e) {
+                if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Lỗi: " + e.getMessage()));
             }
         });
     }

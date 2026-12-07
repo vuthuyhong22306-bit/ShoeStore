@@ -71,12 +71,18 @@ public class UserRepository {
 
     public void loginCustomer(String account, String password, OnUserResultCallback callback) {
         executor.execute(() -> {
-            User user = userDao.loginByAccount(account, password);
-            if (callback != null) {
-                if (user != null) {
-                    callback.onResult(user);
-                } else {
-                    callback.onError("Tài khoản chưa đăng ký hoặc mật khẩu không chính xác! Vui lòng đăng ký tài khoản.");
+            try {
+                User user = userDao.loginByAccount(account, password);
+                if (callback != null) {
+                    if (user != null) {
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onResult(user));
+                    } else {
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Tài khoản chưa đăng ký hoặc mật khẩu không chính xác! Vui lòng đăng ký tài khoản."));
+                    }
+                }
+            } catch (Exception e) {
+                if (callback != null) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Lỗi truy vấn tài khoản: " + e.getMessage()));
                 }
             }
         });
@@ -84,32 +90,38 @@ public class UserRepository {
 
     public void registerCustomer(User user, OnUserActionCallback callback) {
         executor.execute(() -> {
-            User existing = userDao.getUserByEmailOrPhone(user.getEmail(), user.getPhoneNumber());
-            if (existing != null) {
-                if (callback != null) callback.onError("Số điện thoại hoặc Email đã được đăng ký!");
-            } else {
-                long id = userDao.insert(user);
-                user.setId((int) id);
+            try {
+                User existing = userDao.getUserByEmailOrPhone(user.getEmail(), user.getPhoneNumber());
+                if (existing != null) {
+                    if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Số điện thoại hoặc Email đã được đăng ký!"));
+                } else {
+                    long id = userDao.insert(user);
+                    user.setId((int) id);
 
-                // Save registered customer to Firebase Realtime Database & Firestore
-                try {
-                    com.google.firebase.database.FirebaseDatabase.getInstance()
-                            .getReference("users")
-                            .child(String.valueOf(id))
-                            .setValue(user);
+                    // Save registered customer to Firebase Realtime Database & Firestore
+                    try {
+                        com.google.firebase.database.FirebaseDatabase.getInstance()
+                                .getReference("users")
+                                .child(String.valueOf(id))
+                                .setValue(user);
 
-                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                            .collection("users")
-                            .document(String.valueOf(id))
-                            .set(user);
-                } catch (Exception e) {
-                    e.printStackTrace();
+                        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                .collection("users")
+                                .document(String.valueOf(id))
+                                .set(user);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+
+                    if (callback != null) {
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                            if (id > 0) callback.onSuccess();
+                            else callback.onError("Đăng ký thất bại");
+                        });
+                    }
                 }
-
-                if (callback != null) {
-                    if (id > 0) callback.onSuccess();
-                    else callback.onError("Đăng ký thất bại");
-                }
+            } catch (Exception e) {
+                if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Lỗi: " + e.getMessage()));
             }
         });
     }
@@ -123,25 +135,30 @@ public class UserRepository {
 
     public void syncUserFromFirebase(User user, OnUserResultCallback callback) {
         executor.execute(() -> {
-            User existing = userDao.getUserByEmail(user.getEmail());
-            if (existing == null && user.getPhoneNumber() != null && !user.getPhoneNumber().isEmpty()) {
-                existing = userDao.getUserByEmailOrPhone(user.getEmail(), user.getPhoneNumber());
-            }
-            if (existing != null) {
-                user.setId(existing.getId());
-                existing.setFullName(user.getFullName());
-                existing.setEmail(user.getEmail());
-                existing.setPassword(user.getPassword());
-                existing.setPhoneNumber(user.getPhoneNumber());
-                existing.setAddress(user.getAddress());
-                existing.setRole(user.getRole());
-                existing.setLocked(user.isLocked());
-                userDao.update(existing);
-                if (callback != null) callback.onResult(existing);
-            } else {
-                long id = userDao.insert(user);
-                user.setId((int) id);
-                if (callback != null) callback.onResult(user);
+            try {
+                User existing = userDao.getUserByEmail(user.getEmail());
+                if (existing == null && user.getPhoneNumber() != null && !user.getPhoneNumber().isEmpty()) {
+                    existing = userDao.getUserByEmailOrPhone(user.getEmail(), user.getPhoneNumber());
+                }
+                if (existing != null) {
+                    user.setId(existing.getId());
+                    existing.setFullName(user.getFullName());
+                    existing.setEmail(user.getEmail());
+                    existing.setPassword(user.getPassword());
+                    existing.setPhoneNumber(user.getPhoneNumber());
+                    existing.setAddress(user.getAddress());
+                    existing.setRole(user.getRole());
+                    existing.setLocked(user.isLocked());
+                    userDao.update(existing);
+                    final User finalExisting = existing;
+                    if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onResult(finalExisting));
+                } else {
+                    long id = userDao.insert(user);
+                    user.setId((int) id);
+                    if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onResult(user));
+                }
+            } catch (Exception e) {
+                if (callback != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Lỗi khi đồng bộ User: " + e.getMessage()));
             }
         });
     }

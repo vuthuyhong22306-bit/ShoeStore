@@ -63,25 +63,8 @@ public class AdminReviewsActivity extends AppCompatActivity {
         // Load Reviews
         reviewRepository.getAllReviews().observe(this, reviews -> {
             allReviews = reviews != null ? reviews : new ArrayList<>();
-            // Populate sample reviews if database is empty for demo/testing matching screenshot
-            if (allReviews.isEmpty() && !productList.isEmpty()) {
-                seedInitialReviews();
-            }
             filterAndDisplayReviews();
         });
-    }
-
-    private void seedInitialReviews() {
-        int pId1 = productList.get(0).getId();
-        int pId2 = productList.size() > 1 ? productList.get(1).getId() : pId1;
-
-        Review r1 = new Review(pId1, "Sneaker Runner 01", 101, "Nguyễn Văn A", 5.0f, "Giày đẹp, đi êm, đúng size.", "Size 42 · Đen", System.currentTimeMillis() - 86400000, false, 0);
-        Review r2 = new Review(pId1, "Sneaker Runner 01", 102, "Trần Thị B", 2.0f, "[Nội dung đánh giá không phù hợp]", "Size 40 · Đỏ", System.currentTimeMillis() - 172800000, true, 0);
-        Review r3 = new Review(pId1, "Sneaker Runner 01", 103, "Lê Văn C", 4.0f, "Giao hàng nhanh, chất lượng ổn.", "Size 41 · Trắng", System.currentTimeMillis() - 259200000, false, 0);
-
-        reviewRepository.insertReview(r1);
-        reviewRepository.insertReview(r2);
-        reviewRepository.insertReview(r3);
     }
 
     private void setupSpinner() {
@@ -132,7 +115,7 @@ public class AdminReviewsActivity extends AppCompatActivity {
             binding.tvAverageRating.setText(String.format(Locale.getDefault(), "%.1f ★ trung bình", avg));
             binding.tvTotalReviewCount.setText(count + " đánh giá");
         } else {
-            binding.tvAverageRating.setText("0.0 ★ trung bình");
+            binding.tvAverageRating.setText("Chưa có đánh giá");
             binding.tvTotalReviewCount.setText("0 đánh giá");
         }
     }
@@ -172,9 +155,8 @@ public class AdminReviewsActivity extends AppCompatActivity {
 
             public void bind(Review review) {
                 binding.tvReviewerName.setText(review.getUserName() != null ? review.getUserName() : "Khách hàng");
-                binding.tvVariantInfo.setText(review.getVariantInfo() != null ? review.getVariantInfo() : "Size 40 · Đen");
+                binding.tvVariantInfo.setText(review.getVariantInfo() != null ? review.getVariantInfo() : "Đồ đạc/Mẫu");
 
-                // Render Star Rating (filled red stars vs empty grey stars)
                 int ratingInt = Math.round(review.getRating());
                 StringBuilder starsBuilder = new StringBuilder();
                 for (int i = 0; i < 5; i++) {

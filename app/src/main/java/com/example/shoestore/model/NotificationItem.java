@@ -14,12 +14,15 @@ public class NotificationItem {
     private String id;
     private String title;
     private String content;
+    private String message;
     private int orderId;
     private String targetRole; // "CUSTOMER", "STAFF", "ADMIN", "ALL"
     private String targetUserId; // "123" or ""
     private long timestamp;
     private boolean read;
     private String type; // "NEW_ORDER", "ORDER_STATUS", "RETURN_REQUEST"
+    private java.util.Map<String, Boolean> readBy;
+    private java.util.Map<String, Boolean> deletedBy;
 
     public NotificationItem() {
         this.id = String.valueOf(System.currentTimeMillis());
@@ -28,6 +31,8 @@ public class NotificationItem {
         this.targetRole = "ALL";
         this.targetUserId = "";
         this.type = "GENERAL";
+        this.readBy = new java.util.HashMap<>();
+        this.deletedBy = new java.util.HashMap<>();
     }
 
     public NotificationItem(@NonNull String id, String title, String content, int orderId, String targetRole, String targetUserId, long timestamp, boolean read, String type) {
@@ -40,15 +45,26 @@ public class NotificationItem {
         this.timestamp = timestamp;
         this.read = read;
         this.type = type;
+        this.readBy = new java.util.HashMap<>();
+        this.deletedBy = new java.util.HashMap<>();
     }
 
     @NonNull
     public String getId() { return id; }
     public void setId(@NonNull String id) { this.id = id; }
-    public String getTitle() { return title; }
+    public String getTitle() { 
+        if (title != null && !title.isEmpty()) return title;
+        return "Thông báo mới";
+    }
     public void setTitle(String title) { this.title = title; }
-    public String getContent() { return content; }
+    public String getContent() { 
+        if (content != null && !content.isEmpty()) return content;
+        if (message != null && !message.isEmpty()) return message;
+        return "Bạn có một thông báo mới từ hệ thống.";
+    }
     public void setContent(String content) { this.content = content; }
+    public String getMessage() { return message; }
+    public void setMessage(String message) { this.message = message; }
     public int getOrderId() { return orderId; }
     public void setOrderId(int orderId) { this.orderId = orderId; }
     public String getTargetRole() { return targetRole; }
@@ -61,4 +77,8 @@ public class NotificationItem {
     public void setRead(boolean read) { this.read = read; }
     public String getType() { return type; }
     public void setType(String type) { this.type = type; }
+    public java.util.Map<String, Boolean> getReadBy() { return readBy; }
+    public void setReadBy(java.util.Map<String, Boolean> readBy) { this.readBy = readBy; }
+    public java.util.Map<String, Boolean> getDeletedBy() { return deletedBy; }
+    public void setDeletedBy(java.util.Map<String, Boolean> deletedBy) { this.deletedBy = deletedBy; }
 }

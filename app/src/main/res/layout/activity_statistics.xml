@@ -294,7 +294,7 @@
                                 android:layout_height="34dp"
                                 android:background="@drawable/bg_admin_chip_selected"
                                 android:gravity="center"
-                                android:paddingHorizontal="14dp"
+                                android:paddingHorizontal="10dp"
                                 android:text="Theo ngày"
                                 android:textColor="#FFFFFF"
                                 android:textSize="12sp"
@@ -304,11 +304,23 @@
                                 android:id="@+id/btnMonthly"
                                 android:layout_width="wrap_content"
                                 android:layout_height="34dp"
-                                android:layout_marginStart="8dp"
+                                android:layout_marginStart="6dp"
                                 android:background="@drawable/bg_admin_chip_unselected"
                                 android:gravity="center"
-                                android:paddingHorizontal="14dp"
+                                android:paddingHorizontal="10dp"
                                 android:text="Theo tháng"
+                                android:textColor="#1C1C1E"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/btnYearly"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:layout_marginStart="6dp"
+                                android:background="@drawable/bg_admin_chip_unselected"
+                                android:gravity="center"
+                                android:paddingHorizontal="10dp"
+                                android:text="Theo năm"
                                 android:textColor="#1C1C1E"
                                 android:textSize="12sp" />
 
@@ -321,6 +333,29 @@
                         android:layout_width="match_parent"
                         android:layout_height="180dp"
                         android:layout_marginTop="16dp" />
+
+                    <!-- Revenue Details Container Below Chart -->
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="12dp"
+                        android:background="#EEEEEE" />
+
+                    <TextView
+                        android:id="@+id/tvChartDetailTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Chi tiết doanh thu:"
+                        android:textColor="#1C1C1E"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:layout_marginBottom="8dp" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutRevenueDetailsList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
 
                 </LinearLayout>
 
