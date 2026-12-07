@@ -25,7 +25,7 @@
                 android:id="@+id/tvReviewerName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nguyễn Văn A"
+                android:text="Tên sản phẩm"
                 android:textColor="#1C1C1E"
                 android:textSize="16sp"
                 android:textStyle="bold"
@@ -72,7 +72,7 @@
             android:id="@+id/tvReviewComment"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Giày đẹp, đi êm, đúng size."
+            android:text="Nội dung đánh giá"
             android:textColor="#1C1C1E"
             android:textSize="14sp"
             android:layout_marginTop="6dp" />
@@ -101,7 +101,7 @@
                 android:layout_centerVertical="true">
 
                 <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnEditReview"
+                    android:id="@+id/btnToggleHide"
                     android:layout_width="wrap_content"
                     android:layout_height="38dp"
                     android:text="Sửa"

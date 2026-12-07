@@ -383,7 +383,7 @@ public class OrderRepository {
         executor.execute(() -> {
             try {
                 order.setStatus("Đã từ chối");
-                String noteStr = (order.getNote() != null ? order.getNote() + "\n" : "") + "Từ chối: " + reason;
+                String noteStr = (order.getNote() != null ? order.getNote() + "\n" : "") + "Từ chối: " + (reason != null ? reason.trim() : "");
                 order.setNote(noteStr);
                 updateOrderStatus(order);
             } catch (Exception e) {
@@ -402,8 +402,8 @@ public class OrderRepository {
 
                 List<OrderDetail> details = orderDetailDao.getOrderDetailsList(order.getId());
                 if (details != null) {
-                    for (OrderDetail d : details) {
-                        productDao.increaseStock(d.getProductId(), d.getQuantity());
+                    for (OrderDetail detail : details) {
+                        productDao.increaseStock(detail.getProductId(), detail.getQuantity());
                     }
                 }
             } catch (Exception e) {

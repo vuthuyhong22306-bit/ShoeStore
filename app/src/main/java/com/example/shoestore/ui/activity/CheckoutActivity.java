@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -678,6 +679,103 @@ public class CheckoutActivity extends AppCompatActivity {
             prices.add(p != null ? p.getPrice() : 0.0);
         }
 
+        if ("Chuyển khoản".equalsIgnoreCase(paymentMethod)) {
+            showQrPaymentDialog(order, prices);
+        } else {
+            executeOrderPlacement(order, prices);
+        }
+    }
+
+    private void showQrPaymentDialog(Order order, List<Double> prices) {
+        if (order.getId() <= 0) {
+            int uniqueId = (int) (System.currentTimeMillis() & 0x7FFFFFFF);
+            order.setId(uniqueId);
+        }
+
+        long amountLong = Math.round(order.getTotalAmount());
+        String orderIdStr = String.valueOf(order.getId());
+        String addInfo = "Thanh toan don " + orderIdStr;
+
+        String qrUrl;
+        try {
+            String encodedAddInfo = java.net.URLEncoder.encode(addInfo, "UTF-8");
+            String encodedAccountName = java.net.URLEncoder.encode("TRAN TIEN MANH", "UTF-8");
+            qrUrl = "https://img.vietqr.io/image/TPB-0385635055-compact2.png"
+                    + "?amount=" + amountLong
+                    + "&addInfo=" + encodedAddInfo
+                    + "&accountName=" + encodedAccountName;
+        } catch (Exception e) {
+            qrUrl = "https://img.vietqr.io/image/TPB-0385635055-compact2.png?amount=" + amountLong + "&addInfo=" + addInfo;
+        }
+
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_qr_payment, null);
+
+        ImageView ivQrCode = dialogView.findViewById(R.id.ivQrCode);
+        ProgressBar pbQrLoading = dialogView.findViewById(R.id.pbQrLoading);
+        TextView tvTransferAmount = dialogView.findViewById(R.id.tvTransferAmount);
+        TextView tvTransferContent = dialogView.findViewById(R.id.tvTransferContent);
+        ImageView btnCloseDialog = dialogView.findViewById(R.id.btnCloseDialog);
+        View btnCancelQr = dialogView.findViewById(R.id.btnCancelQr);
+        View btnConfirmPaidQr = dialogView.findViewById(R.id.btnConfirmPaidQr);
+
+        if (tvTransferAmount != null) {
+            tvTransferAmount.setText(df.format(order.getTotalAmount()).replace(',', '.') + "đ");
+        }
+        if (tvTransferContent != null) {
+            tvTransferContent.setText(addInfo);
+        }
+
+        if (pbQrLoading != null) {
+            pbQrLoading.setVisibility(View.VISIBLE);
+        }
+
+        if (ivQrCode != null) {
+            com.bumptech.glide.Glide.with(this)
+                    .load(qrUrl)
+                    .listener(new com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable>() {
+                        @Override
+                        public boolean onLoadFailed(@androidx.annotation.Nullable com.bumptech.glide.load.engine.GlideException e, Object model, com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable> target, boolean isFirstResource) {
+                            if (pbQrLoading != null) pbQrLoading.setVisibility(View.GONE);
+                            return false;
+                        }
+
+                        @Override
+                        public boolean onResourceReady(android.graphics.drawable.Drawable resource, Object model, com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable> target, com.bumptech.glide.load.DataSource dataSource, boolean isFirstResource) {
+                            if (pbQrLoading != null) pbQrLoading.setVisibility(View.GONE);
+                            return false;
+                        }
+                    })
+                    .into(ivQrCode);
+        }
+
+        AlertDialog qrDialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .setCancelable(false)
+                .create();
+
+        if (qrDialog.getWindow() != null) {
+            qrDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+
+        if (btnCloseDialog != null) {
+            btnCloseDialog.setOnClickListener(v -> qrDialog.dismiss());
+        }
+
+        if (btnCancelQr != null) {
+            btnCancelQr.setOnClickListener(v -> qrDialog.dismiss());
+        }
+
+        if (btnConfirmPaidQr != null) {
+            btnConfirmPaidQr.setOnClickListener(v -> {
+                qrDialog.dismiss();
+                executeOrderPlacement(order, prices);
+            });
+        }
+
+        qrDialog.show();
+    }
+
+    private void executeOrderPlacement(Order order, List<Double> prices) {
         binding.layoutLoadingOverlay.setVisibility(View.VISIBLE);
 
         orderRepository.placeOrder(order, cartItemsList, prices, isBuyNowMode, new OrderRepository.OnOrderCallback() {
@@ -685,9 +783,13 @@ public class CheckoutActivity extends AppCompatActivity {
             public void onSuccess() {
                 runOnUiThread(() -> {
                     binding.layoutLoadingOverlay.setVisibility(View.GONE);
+                    String msg = "Chuyển khoản".equalsIgnoreCase(order.getPaymentMethod())
+                            ? "Đơn hàng của bạn đã được khởi tạo thành công với phương thức Chuyển khoản ngân hàng. Nhân viên sẽ kiểm tra và xác nhận đơn hàng."
+                            : "Đơn hàng của bạn đã được khởi tạo thành công với trạng thái: Chờ xác nhận.";
+
                     new AlertDialog.Builder(CheckoutActivity.this)
                             .setTitle("Đặt hàng thành công! 🎉")
-                            .setMessage("Đơn hàng của bạn đã được khởi tạo thành công với trạng thái: Chờ xác nhận.")
+                            .setMessage(msg)
                             .setPositiveButton("Xem đơn hàng", (dialog, which) -> finish())
                             .setCancelable(false)
                             .show();
