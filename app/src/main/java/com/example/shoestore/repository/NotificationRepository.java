@@ -82,8 +82,12 @@ public class NotificationRepository {
                                     item.setId(child.getKey() != null ? child.getKey() : String.valueOf(System.currentTimeMillis()));
                                 }
 
-                                if (deletedNotificationIds.contains(item.getId())) {
+                                if (deletedNotificationIds.contains(item.getId()) || (item.getDeletedBy() != null && item.getDeletedBy().containsKey(currentUserId))) {
                                     continue;
+                                }
+
+                                if (item.getReadBy() != null && item.getReadBy().containsKey(currentUserId)) {
+                                    item.setRead(true);
                                 }
 
                                 syncedList.add(item);
@@ -119,6 +123,7 @@ public class NotificationRepository {
                 public void onEvent(@Nullable QuerySnapshot value, @Nullable FirebaseFirestoreException error) {
                     if (error != null || value == null) return;
                     executor.execute(() -> {
+                        String currentUserId = String.valueOf(SharedPrefManager.getInstance(context).getUserId());
                         List<NotificationItem> syncedList = new ArrayList<>();
                         for (DocumentSnapshot doc : value.getDocuments()) {
                             try {
@@ -126,6 +131,12 @@ public class NotificationRepository {
                                 if (item != null) {
                                     if (item.getId() == null || item.getId().isEmpty()) {
                                         item.setId(doc.getId());
+                                    }
+                                    if (deletedNotificationIds.contains(item.getId()) || (item.getDeletedBy() != null && item.getDeletedBy().containsKey(currentUserId))) {
+                                        continue;
+                                    }
+                                    if (item.getReadBy() != null && item.getReadBy().containsKey(currentUserId)) {
+                                        item.setRead(true);
                                     }
                                     syncedList.add(item);
                                 }
@@ -309,48 +320,68 @@ public class NotificationRepository {
         sendNotification(adminNotif);
     }
 
-    public void markAsRead(String id) {
+    public void markAsRead(String id, String userId) {
         executor.execute(() -> {
             notificationDao.markAsRead(id);
             FirebaseDatabase.getInstance()
                     .getReference("notifications")
                     .child(id)
-                    .child("read")
+                    .child("readBy")
+                    .child(userId)
                     .setValue(true);
+            try {
+                FirebaseFirestore.getInstance().collection("notifications").document(id).update("readBy." + userId, true);
+            } catch (Exception ignored) {}
         });
     }
 
-    public void markAllAsRead(String userId, String role) {
+    public void markAllAsRead(String userId, String role, Runnable onComplete) {
         executor.execute(() -> {
+            List<NotificationItem> localItems = notificationDao.getNotificationsForUserSync(userId, role != null ? role.toUpperCase() : "CUSTOMER");
+            if (localItems != null && !localItems.isEmpty()) {
+                java.util.Map<String, Object> updates = new java.util.HashMap<>();
+                for (NotificationItem item : localItems) {
+                    if (!item.isRead()) {
+                        updates.put(item.getId() + "/readBy/" + userId, true);
+                        try {
+                            FirebaseFirestore.getInstance().collection("notifications").document(item.getId()).update("readBy." + userId, true);
+                        } catch (Exception ignored) {}
+                    }
+                }
+                if (!updates.isEmpty()) {
+                    FirebaseDatabase.getInstance().getReference("notifications").updateChildren(updates);
+                }
+            }
             notificationDao.markAllAsRead(userId, role != null ? role.toUpperCase() : "CUSTOMER");
+            if (onComplete != null) {
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
+            }
         });
     }
 
-    public void deleteNotification(String id) {
+    public void deleteNotification(String id, String userId) {
         if (id == null) return;
         deletedNotificationIds.add(id);
         executor.execute(() -> {
             try {
-                deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(id, "", System.currentTimeMillis()));
+                deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(id, userId, System.currentTimeMillis()));
             } catch (Exception ignored) {}
 
             notificationDao.deleteNotification(id);
 
-            // Delete from Firebase Realtime Database
             FirebaseDatabase.getInstance()
                     .getReference("notifications")
                     .child(id)
-                    .removeValue();
+                    .child("deletedBy")
+                    .child(userId)
+                    .setValue(true);
 
-            // Delete from Cloud Firestore
             try {
                 FirebaseFirestore.getInstance()
                         .collection("notifications")
                         .document(id)
-                        .delete();
-            } catch (Exception e) {
-                Log.e(TAG, "Error deleting notification from Firestore: " + e.getMessage());
-            }
+                        .update("deletedBy." + userId, true);
+            } catch (Exception ignored) {}
         });
     }
 
@@ -388,20 +419,26 @@ public class NotificationRepository {
                             }
                         }
 
+                        java.util.Map<String, Object> updates = new java.util.HashMap<>();
                         for (String id : idsToDelete) {
                             deletedNotificationIds.add(id);
                             try {
                                 deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(id, userId, System.currentTimeMillis()));
                             } catch (Exception ignored) {}
 
-                            notifRef.child(id).removeValue();
-
+                            // If it's a broadcast message, just update deletedBy. Otherwise, remove it entirely.
+                            updates.put(id + "/deletedBy/" + userId, true);
+                            
                             try {
                                 FirebaseFirestore.getInstance()
                                         .collection("notifications")
                                         .document(id)
-                                        .delete();
+                                        .update("deletedBy." + userId, true);
                             } catch (Exception ignored) {}
+                        }
+
+                        if (!updates.isEmpty()) {
+                            notifRef.updateChildren(updates);
                         }
 
                         notificationDao.deleteAllForUser(userId, role != null ? role.toUpperCase() : "CUSTOMER");
