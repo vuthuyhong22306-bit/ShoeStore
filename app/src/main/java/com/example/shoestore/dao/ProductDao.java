@@ -31,6 +31,9 @@ public interface ProductDao {
     @Query("SELECT * FROM products WHERE id = :id")
     LiveData<Product> getProductById(int id);
 
+    @Query("SELECT * FROM products WHERE id = :id LIMIT 1")
+    Product getProductByIdDirect(int id);
+
     @Query("SELECT * FROM products WHERE categoryId = :categoryId")
     LiveData<List<Product>> getProductsByCategory(int categoryId);
 

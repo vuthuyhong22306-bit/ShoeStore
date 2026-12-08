@@ -57,7 +57,22 @@ public class StockAdapter extends RecyclerView.Adapter<StockAdapter.StockViewHol
 
         public void bind(Product product) {
             binding.tvProductName.setText(product.getName());
-            binding.tvStock.setText("Tồn kho: " + product.getStock() + " đôi");
+            int stock = product.getStock();
+
+            if (stock <= 0) {
+                binding.tvStock.setText("HẾT HÀNG (0 đôi)");
+                binding.tvStock.setTextColor(android.graphics.Color.parseColor("#D0343C"));
+                binding.tvStock.setTypeface(null, android.graphics.Typeface.BOLD);
+            } else if (stock < ProductRepository.LOW_STOCK_THRESHOLD) {
+                binding.tvStock.setText("SẮP HẾT (" + stock + " đôi)");
+                binding.tvStock.setTextColor(android.graphics.Color.parseColor("#E65100"));
+                binding.tvStock.setTypeface(null, android.graphics.Typeface.BOLD);
+            } else {
+                binding.tvStock.setText("Tồn kho: " + stock + " đôi");
+                binding.tvStock.setTextColor(android.graphics.Color.parseColor("#111111"));
+                binding.tvStock.setTypeface(null, android.graphics.Typeface.NORMAL);
+            }
+
             String imageUrl = product.getImage();
             if (imageUrl == null || imageUrl.trim().isEmpty()) {
                 imageUrl = "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=800&q=80";

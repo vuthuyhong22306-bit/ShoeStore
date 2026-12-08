@@ -16,6 +16,7 @@ import com.example.shoestore.model.CartItem;
 import com.example.shoestore.model.Order;
 import com.example.shoestore.model.OrderDetail;
 import com.example.shoestore.model.OrderWithCount;
+import com.example.shoestore.model.Product;
 import com.example.shoestore.model.RevenueByDate;
 import com.google.firebase.database.DataSnapshot;
 import com.google.firebase.database.DatabaseError;
@@ -31,11 +32,13 @@ import com.google.firebase.firestore.QuerySnapshot;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
 public class OrderRepository {
     private static final String TAG = "OrderRepository";
+    private final Application context;
     private final OrderDao orderDao;
     private final OrderDetailDao orderDetailDao;
     private final CartItemDao cartItemDao;
@@ -44,6 +47,7 @@ public class OrderRepository {
     private final ExecutorService executor;
 
     public OrderRepository(Application application) {
+        this.context = application;
         AppDatabase db = AppDatabase.getDatabase(application);
         orderDao = db.orderDao();
         orderDetailDao = db.orderDetailDao();
@@ -177,6 +181,20 @@ public class OrderRepository {
                     order.setStatus("Chờ xác nhận");
                 }
 
+                // 1. Atomic Stock Verification
+                for (CartItem item : cartItems) {
+                    Product p = productDao.getProductByIdDirect(item.getProductId());
+                    int availableStock = p != null ? p.getStock() : 0;
+                    if (availableStock < item.getQuantity()) {
+                        String pName = p != null ? p.getName() : "Sản phẩm";
+                        String errorMsg = "Sản phẩm \"" + pName + "\" không đủ số lượng tồn kho (Còn: " + availableStock + " đôi)!";
+                        if (callback != null) {
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError(errorMsg));
+                        }
+                        return;
+                    }
+                }
+
                 long orderId = orderDao.insert(order);
 
                 List<OrderDetail> detailList = new ArrayList<>();
@@ -185,7 +203,26 @@ public class OrderRepository {
                     double price = (prices != null && i < prices.size()) ? prices.get(i) : 0.0;
                     OrderDetail detail = new OrderDetail(order.getId(), item.getProductId(), item.getSize(), item.getColor(), item.getQuantity(), price);
                     orderDetailDao.insert(detail);
+
+                    // Reduce stock & record history
+                    Product p = productDao.getProductByIdDirect(item.getProductId());
+                    int oldStock = p != null ? p.getStock() : 0;
+                    int newStock = Math.max(0, oldStock - item.getQuantity());
+
                     productDao.reduceStock(item.getProductId(), item.getQuantity());
+
+                    if (p != null) {
+                        p.setStock(newStock);
+                        syncProductToFirebase(p);
+
+                        if (notificationRepository != null) {
+                            notificationRepository.checkAndSendLowStockNotification(p, oldStock, newStock);
+                        }
+
+                        String orderCode = "DH" + String.format(Locale.getDefault(), "%04d", order.getId());
+                        recordStockHistory(p, oldStock, newStock, "Đặt đơn hàng #" + orderCode, orderCode, order.getReceiverName());
+                    }
+
                     detailList.add(detail);
                 }
 
@@ -343,6 +380,26 @@ public class OrderRepository {
             try {
                 order.setStatus("Đã hủy");
                 updateOrderStatus(order);
+
+                // Restore stock on order cancellation
+                List<OrderDetail> details = orderDetailDao.getOrderDetailsList(order.getId());
+                if (details != null) {
+                    for (OrderDetail detail : details) {
+                        Product p = productDao.getProductByIdDirect(detail.getProductId());
+                        int oldStock = p != null ? p.getStock() : 0;
+                        int newStock = oldStock + detail.getQuantity();
+
+                        productDao.increaseStock(detail.getProductId(), detail.getQuantity());
+
+                        if (p != null) {
+                            p.setStock(newStock);
+                            syncProductToFirebase(p);
+
+                            String orderCode = "DH" + String.format(Locale.getDefault(), "%04d", order.getId());
+                            recordStockHistory(p, oldStock, newStock, "Hủy đơn hàng #" + orderCode, orderCode, "Hệ thống");
+                        }
+                    }
+                }
             } catch (Exception e) {
                 Log.e(TAG, "Lỗi khi cancelOrder: ", e);
             } finally {
@@ -403,7 +460,19 @@ public class OrderRepository {
                 List<OrderDetail> details = orderDetailDao.getOrderDetailsList(order.getId());
                 if (details != null) {
                     for (OrderDetail detail : details) {
+                        Product p = productDao.getProductByIdDirect(detail.getProductId());
+                        int oldStock = p != null ? p.getStock() : 0;
+                        int newStock = oldStock + detail.getQuantity();
+
                         productDao.increaseStock(detail.getProductId(), detail.getQuantity());
+
+                        if (p != null) {
+                            p.setStock(newStock);
+                            syncProductToFirebase(p);
+
+                            String orderCode = "DH" + String.format(Locale.getDefault(), "%04d", order.getId());
+                            recordStockHistory(p, oldStock, newStock, "Nhận hàng trả đơn #" + orderCode, orderCode, "Hệ thống");
+                        }
                     }
                 }
             } catch (Exception e) {
@@ -412,6 +481,56 @@ public class OrderRepository {
                 if (onComplete != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(onComplete);
             }
         });
+    }
+
+    private void syncProductToFirebase(Product product) {
+        if (product == null) return;
+        try {
+            FirebaseDatabase.getInstance()
+                    .getReference("products")
+                    .child(String.valueOf(product.getId()))
+                    .setValue(product);
+
+            FirebaseFirestore.getInstance()
+                    .collection("products")
+                    .document(String.valueOf(product.getId()))
+                    .set(product);
+        } catch (Exception e) {
+            Log.e(TAG, "Lỗi đồng bộ sản phẩm sang Firebase: " + e.getMessage());
+        }
+    }
+
+    private void recordStockHistory(Product product, int oldStock, int newStock, String reason, String orderCode, String performedBy) {
+        if (product == null) return;
+        try {
+            int change = newStock - oldStock;
+            com.example.shoestore.model.StockHistory history = new com.example.shoestore.model.StockHistory(
+                    "stock_hist_" + product.getId() + "_" + System.currentTimeMillis() + "_" + (int) (Math.random() * 1000),
+                    product.getId(),
+                    product.getName(),
+                    oldStock,
+                    newStock,
+                    change,
+                    reason,
+                    orderCode,
+                    performedBy != null ? performedBy : "Hệ thống",
+                    System.currentTimeMillis()
+            );
+
+            AppDatabase.getDatabase(context).stockHistoryDao().insert(history);
+
+            FirebaseDatabase.getInstance()
+                    .getReference("stock_history")
+                    .child(history.getId())
+                    .setValue(history);
+
+            FirebaseFirestore.getInstance()
+                    .collection("stock_history")
+                    .document(history.getId())
+                    .set(history);
+        } catch (Exception e) {
+            Log.e(TAG, "Lỗi ghi lịch sử tồn kho: " + e.getMessage());
+        }
     }
 
     public void confirmRefund(Order order, Runnable onComplete) {
