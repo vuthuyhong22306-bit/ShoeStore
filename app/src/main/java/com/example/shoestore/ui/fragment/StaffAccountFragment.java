@@ -34,6 +34,11 @@ public class StaffAccountFragment extends Fragment {
             binding.tvStaffName.setText(staffName);
         }
 
+        binding.btnStaffSupportMessages.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.StaffChatListActivity.class);
+            startActivity(intent);
+        });
+
         binding.btnLogoutAccount.setOnClickListener(v -> performLogout());
     }
 

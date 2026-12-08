@@ -587,6 +587,12 @@ public class LoginActivity extends AppCompatActivity {
 
             intent = new Intent(this, CustomerMainActivity.class);
             intent.putExtra(EXTRA_TARGET_TAB, R.id.nav_favorites);
+        } else if ("CHAT_SUPPORT".equalsIgnoreCase(action)) {
+            intent = new Intent(this, ChatActivity.class);
+            if (productId > 0) {
+                intent.putExtra(ChatActivity.EXTRA_PRODUCT_ID, productId);
+                intent.putExtra(ChatActivity.EXTRA_PRODUCT_PRICE, price);
+            }
         } else if ("NAV_CART".equalsIgnoreCase(action)) {
             intent = new Intent(this, CustomerMainActivity.class);
             intent.putExtra(EXTRA_TARGET_TAB, R.id.nav_cart);
