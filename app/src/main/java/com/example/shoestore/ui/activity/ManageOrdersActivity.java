@@ -39,7 +39,7 @@ public class ManageOrdersActivity extends AppCompatActivity {
     private String searchQuery = "";
 
     private static final String[] STATUS_FILTERS = {
-            "Tất cả", "Chờ xác nhận", "Đang giao", "Đã hoàn thành", "Đã hủy", "Yêu cầu trả hàng"
+            "Tất cả", "Chờ xác nhận", "Đang xử lý", "Đang giao", "Đã hoàn thành", "Đã hủy", "Yêu cầu trả hàng"
     };
 
     @Override
@@ -140,7 +140,22 @@ public class ManageOrdersActivity extends AppCompatActivity {
     private void showUpdateStatusDialog(Order order) {
         String current = order.getStatus() != null ? order.getStatus() : "Chờ xác nhận";
 
-        if ("Chờ xác nhận".equalsIgnoreCase(current)) {
+        if ("Đang xử lý".equalsIgnoreCase(current)) {
+            String[] options = {"Đã nhận tiền (Chuyển sang Đang giao)", "Hủy đơn"};
+            new AlertDialog.Builder(this)
+                    .setTitle("Cập nhật đơn hàng #DH" + String.format("%04d", order.getId()))
+                    .setItems(options, (dialog, which) -> {
+                        if (which == 0) {
+                            order.setStatus("Đang giao");
+                            orderRepository.updateOrderStatus(order);
+                            Toast.makeText(this, "Đã xác nhận nhận tiền chuyển khoản đơn #DH" + order.getId() + " sang Đang giao", Toast.LENGTH_SHORT).show();
+                        } else {
+                            showCancelOrderReasonDialog(order);
+                        }
+                    })
+                    .setNegativeButton("Hủy", null)
+                    .show();
+        } else if ("Chờ xác nhận".equalsIgnoreCase(current)) {
             String[] options = {"Đang giao", "Hủy đơn"};
             new AlertDialog.Builder(this)
                     .setTitle("Cập nhật đơn hàng #DH" + String.format("%04d", order.getId()))
@@ -234,7 +249,7 @@ public class ManageOrdersActivity extends AppCompatActivity {
                 String status = order.getStatus() != null ? order.getStatus() : "Chờ xác nhận";
                 binding.tvOrderStatusBadge.setText(status);
 
-                if ("Chờ xác nhận".equalsIgnoreCase(status)) {
+                if ("Đang xử lý".equalsIgnoreCase(status) || "Chờ xác nhận".equalsIgnoreCase(status)) {
                     binding.tvOrderStatusBadge.setBackgroundResource(R.drawable.bg_badge_pink);
                     binding.tvOrderStatusBadge.setTextColor(Color.parseColor("#D0343C"));
                     binding.btnOrderUpdate.setVisibility(View.VISIBLE);

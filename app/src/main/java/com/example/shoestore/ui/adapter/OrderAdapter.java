@@ -121,6 +121,7 @@ public class OrderAdapter extends RecyclerView.Adapter<OrderAdapter.OrderViewHol
             binding.layoutStepper.setVisibility(View.GONE);
 
             switch (status) {
+                case "Đang xử lý":
                 case "Chờ xác nhận":
                     binding.tvOrderStatus.setBackgroundResource(R.drawable.bg_badge_pending);
                     binding.tvOrderStatus.setTextColor(Color.parseColor("#E5192C"));

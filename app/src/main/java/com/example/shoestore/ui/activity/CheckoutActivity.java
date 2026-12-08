@@ -692,6 +692,8 @@ public class CheckoutActivity extends AppCompatActivity {
             order.setId(uniqueId);
         }
 
+        order.setStatus("Đang xử lý");
+
         long amountLong = Math.round(order.getTotalAmount());
         String orderIdStr = String.valueOf(order.getId());
         String addInfo = "Thanh toan don " + orderIdStr;
@@ -784,7 +786,7 @@ public class CheckoutActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     binding.layoutLoadingOverlay.setVisibility(View.GONE);
                     String msg = "Chuyển khoản".equalsIgnoreCase(order.getPaymentMethod())
-                            ? "Đơn hàng của bạn đã được khởi tạo thành công với phương thức Chuyển khoản ngân hàng. Nhân viên sẽ kiểm tra và xác nhận đơn hàng."
+                            ? "Đơn hàng của bạn đã chuyển sang trạng thái 'Đang xử lý'. Nhân viên sẽ kiểm tra tài khoản, xác nhận tiền chuyển khoản và tiến hành giao hàng."
                             : "Đơn hàng của bạn đã được khởi tạo thành công với trạng thái: Chờ xác nhận.";
 
                     new AlertDialog.Builder(CheckoutActivity.this)

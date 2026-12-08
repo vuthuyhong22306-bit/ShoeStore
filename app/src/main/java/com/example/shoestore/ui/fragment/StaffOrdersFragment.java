@@ -109,7 +109,7 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
 
         for (Order o : orders) {
             String st = o.getStatus();
-            if ("Chờ xác nhận".equalsIgnoreCase(st)) pending++;
+            if ("Chờ xác nhận".equalsIgnoreCase(st) || "Đang xử lý".equalsIgnoreCase(st)) pending++;
             else if ("Đang giao".equalsIgnoreCase(st)) shipping++;
             else if ("Yêu cầu trả hàng".equalsIgnoreCase(st) || "Từ chối".equalsIgnoreCase(st)) returns++;
         }
@@ -142,7 +142,8 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
             filtered.addAll(allOrdersList);
         } else {
             for (Order o : allOrdersList) {
-                if (selectedStatusFilter.equalsIgnoreCase(o.getStatus())) {
+                if (selectedStatusFilter.equalsIgnoreCase(o.getStatus()) ||
+                    ("Chờ xác nhận".equalsIgnoreCase(selectedStatusFilter) && "Đang xử lý".equalsIgnoreCase(o.getStatus()))) {
                     filtered.add(o);
                 }
             }
@@ -173,15 +174,22 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
     @Override
     public void onConfirmOrder(Order order) {
         String nextStatus = "Đang giao";
-        if ("Đang giao".equals(order.getStatus())) {
+        if ("Đang xử lý".equalsIgnoreCase(order.getStatus())) {
+            nextStatus = "Đang giao";
+            Toast.makeText(getContext(), "Đã xác nhận nhận tiền chuyển khoản đơn #" + order.getId() + ". Đơn hàng chuyển sang Đang giao!", Toast.LENGTH_SHORT).show();
+        } else if ("Chờ xác nhận".equalsIgnoreCase(order.getStatus())) {
+            nextStatus = "Đang giao";
+            Toast.makeText(getContext(), "Đã xác nhận đơn hàng #" + order.getId() + " sang Đang giao", Toast.LENGTH_SHORT).show();
+        } else if ("Đang giao".equalsIgnoreCase(order.getStatus())) {
             nextStatus = "Đã hoàn thành";
-        } else if ("Yêu cầu trả hàng".equals(order.getStatus())) {
+            Toast.makeText(getContext(), "Đã hoàn thành đơn hàng #" + order.getId(), Toast.LENGTH_SHORT).show();
+        } else if ("Yêu cầu trả hàng".equalsIgnoreCase(order.getStatus())) {
             nextStatus = "Đã hoàn trả";
+            Toast.makeText(getContext(), "Đã chấp nhận trả hàng đơn #" + order.getId(), Toast.LENGTH_SHORT).show();
         }
 
         order.setStatus(nextStatus);
         orderRepository.updateOrderStatus(order);
-        Toast.makeText(getContext(), "Đã cập nhật đơn #" + order.getId() + " sang trạng thái: " + nextStatus, Toast.LENGTH_SHORT).show();
     }
 
     @Override
