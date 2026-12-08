@@ -19,8 +19,10 @@ import com.example.shoestore.databinding.FragmentStaffOrdersBinding;
 import com.example.shoestore.model.Order;
 import com.example.shoestore.repository.NotificationRepository;
 import com.example.shoestore.repository.OrderRepository;
+import com.example.shoestore.ui.activity.ChatActivity;
 import com.example.shoestore.ui.activity.NotificationActivity;
 import com.example.shoestore.ui.activity.OrderDetailActivity;
+import com.example.shoestore.ui.activity.StaffChatListActivity;
 import com.example.shoestore.ui.activity.CustomerMainActivity;
 import com.example.shoestore.ui.adapter.StaffOrderAdapter;
 import com.example.shoestore.utils.SharedPrefManager;
@@ -72,6 +74,43 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
                 startActivity(intent);
             });
         }
+
+        View btnStaffChat = view.findViewById(R.id.btnStaffChat);
+        TextView tvStaffChatBadge = view.findViewById(R.id.tvStaffChatBadge);
+        if (btnStaffChat != null) {
+            btnStaffChat.setOnClickListener(v -> {
+                Intent intent = new Intent(getContext(), StaffChatListActivity.class);
+                startActivity(intent);
+            });
+        }
+
+        // Realtime Staff Unread Chat Counter
+        com.google.firebase.database.FirebaseDatabase.getInstance().getReference("chats")
+                .addValueEventListener(new com.google.firebase.database.ValueEventListener() {
+                    @Override
+                    public void onDataChange(@NonNull com.google.firebase.database.DataSnapshot snapshot) {
+                        int totalUnread = 0;
+                        if (snapshot.exists()) {
+                            for (com.google.firebase.database.DataSnapshot child : snapshot.getChildren()) {
+                                Integer unread = child.child("unreadForStaff").getValue(Integer.class);
+                                if (unread != null && unread > 0) {
+                                    totalUnread += unread;
+                                }
+                            }
+                        }
+                        if (tvStaffChatBadge != null) {
+                            if (totalUnread > 0) {
+                                tvStaffChatBadge.setVisibility(View.VISIBLE);
+                                tvStaffChatBadge.setText(totalUnread > 99 ? "99+" : String.valueOf(totalUnread));
+                            } else {
+                                tvStaffChatBadge.setVisibility(View.GONE);
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onCancelled(@NonNull com.google.firebase.database.DatabaseError error) {}
+                });
 
         NotificationRepository notifRepo = new NotificationRepository(getActivity().getApplication());
         String currentUserIdStr = String.valueOf(SharedPrefManager.getInstance(getContext()).getUserId());

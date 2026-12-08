@@ -53,6 +53,8 @@
         <activity android:name=".ui.activity.ManageStockActivity" />
         <activity android:name=".ui.activity.StatisticsActivity" />
         <activity android:name=".ui.activity.NotificationActivity" />
+        <activity android:name=".ui.activity.ChatActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.activity.StaffChatListActivity" />
         <activity android:name=".ui.activity.ForgotPasswordActivity" />
         <activity android:name=".ui.activity.ChangePasswordActivity" />
         <activity android:name=".ui.activity.CustomerDiscountsActivity" />

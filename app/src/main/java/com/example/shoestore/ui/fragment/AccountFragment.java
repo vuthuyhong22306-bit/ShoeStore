@@ -186,6 +186,11 @@ public class AccountFragment extends Fragment {
             startActivity(intent);
         });
 
+        binding.menuSupportChat.setOnClickListener(v -> {
+            Intent intent = new Intent(requireContext(), com.example.shoestore.ui.activity.ChatActivity.class);
+            startActivity(intent);
+        });
+
         binding.btnLogout.setOnClickListener(v -> {
             int userId = SharedPrefManager.getInstance(requireContext()).getUserId();
 

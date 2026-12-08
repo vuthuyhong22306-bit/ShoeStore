@@ -120,6 +120,30 @@ public class ProductDetailActivity extends AppCompatActivity {
             btnBack.setOnClickListener(v -> finish());
         }
 
+        View btnSupport247 = findViewById(R.id.btnSupport247);
+        if (btnSupport247 != null) {
+            btnSupport247.setOnClickListener(v -> {
+                if (!SharedPrefManager.getInstance(this).isLoggedIn()) {
+                    if (currentProduct != null) {
+                        GuestDataManager.getInstance(this).savePendingAction("CHAT_SUPPORT", "CHAT_SUPPORT", currentProduct.getId(), selectedSize, selectedColor, quantity, currentProduct.getPrice());
+                    }
+                    Toast.makeText(this, R.string.msg_please_login, Toast.LENGTH_SHORT).show();
+                    Intent intent = new Intent(ProductDetailActivity.this, LoginActivity.class);
+                    startActivity(intent);
+                    return;
+                }
+
+                Intent intent = new Intent(ProductDetailActivity.this, ChatActivity.class);
+                if (currentProduct != null) {
+                    intent.putExtra(ChatActivity.EXTRA_PRODUCT_ID, currentProduct.getId());
+                    intent.putExtra(ChatActivity.EXTRA_PRODUCT_NAME, currentProduct.getName());
+                    intent.putExtra(ChatActivity.EXTRA_PRODUCT_IMAGE, currentProduct.getImage());
+                    intent.putExtra(ChatActivity.EXTRA_PRODUCT_PRICE, currentProduct.getPrice());
+                }
+                startActivity(intent);
+            });
+        }
+
         int userId = SharedPrefManager.getInstance(this).getUserId();
         cartRepository = new CartRepository(getApplication());
         productRepository = new ProductRepository(getApplication());

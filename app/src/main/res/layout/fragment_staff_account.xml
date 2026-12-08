@@ -81,10 +81,24 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnStaffSupportMessages"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="24dp"
+            android:text="Tin nhắn hỗ trợ khách hàng"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="#0F172A"
+            app:strokeColor="#CBD5E1"
+            app:strokeWidth="1dp"
+            app:backgroundTint="#FFFFFF"
+            app:cornerRadius="12dp" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnLogoutAccount"
             android:layout_width="match_parent"
             android:layout_height="52dp"
-            android:layout_marginTop="40dp"
+            android:layout_marginTop="16dp"
             android:text="Đăng xuất tài khoản"
             android:textSize="16sp"
             android:textStyle="bold"
