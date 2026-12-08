@@ -97,10 +97,13 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
                         .setPositiveButton("Xóa", (dialog, which) -> {
                             btnDeleteAll.setEnabled(false);
                             if (btnMarkAllRead != null) btnMarkAllRead.setEnabled(false);
-                            
+
                             notificationRepository.deleteAllForUser(currentUserId, currentRole, new NotificationRepository.OnDeleteCompleteListener() {
                                 @Override
                                 public void onSuccess() {
+                                    adapter.setNotifications(null);
+                                    if (rvNotifications != null) rvNotifications.setVisibility(View.GONE);
+                                    if (layoutEmpty != null) layoutEmpty.setVisibility(View.VISIBLE);
                                     Toast.makeText(NotificationActivity.this, "Đã xóa tất cả thông báo", Toast.LENGTH_SHORT).show();
                                 }
 
@@ -118,11 +121,20 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
         }
 
         notificationRepository.getNotificationsForUser(currentUserId, currentRole).observe(this, notifications -> {
-            if (notifications != null && !notifications.isEmpty()) {
-                adapter.setNotifications(notifications);
+            java.util.List<NotificationItem> filtered = new java.util.ArrayList<>();
+            if (notifications != null) {
+                for (NotificationItem item : notifications) {
+                    if (!item.isDeletedForUser(currentUserId)) {
+                        filtered.add(item);
+                    }
+                }
+            }
+
+            if (!filtered.isEmpty()) {
+                adapter.setNotifications(filtered);
                 if (rvNotifications != null) rvNotifications.setVisibility(View.VISIBLE);
                 if (layoutEmpty != null) layoutEmpty.setVisibility(View.GONE);
-                
+
                 if (btnDeleteAll != null) {
                     btnDeleteAll.setEnabled(true);
                     btnDeleteAll.setAlpha(1.0f);
@@ -135,7 +147,7 @@ public class NotificationActivity extends AppCompatActivity implements Notificat
                 adapter.setNotifications(null);
                 if (rvNotifications != null) rvNotifications.setVisibility(View.GONE);
                 if (layoutEmpty != null) layoutEmpty.setVisibility(View.VISIBLE);
-                
+
                 if (btnDeleteAll != null) {
                     btnDeleteAll.setEnabled(false);
                     btnDeleteAll.setAlpha(0.5f);
