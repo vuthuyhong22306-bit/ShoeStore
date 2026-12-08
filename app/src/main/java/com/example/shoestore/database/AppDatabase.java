@@ -17,6 +17,7 @@ import com.example.shoestore.dao.OrderDao;
 import com.example.shoestore.dao.OrderDetailDao;
 import com.example.shoestore.dao.ProductDao;
 import com.example.shoestore.dao.ReviewDao;
+import com.example.shoestore.dao.StockHistoryDao;
 import com.example.shoestore.dao.UserDao;
 import com.example.shoestore.dao.DeletedNotificationDao;
 import com.example.shoestore.dao.NotificationDao;
@@ -30,12 +31,13 @@ import com.example.shoestore.model.Order;
 import com.example.shoestore.model.OrderDetail;
 import com.example.shoestore.model.Product;
 import com.example.shoestore.model.Review;
+import com.example.shoestore.model.StockHistory;
 import com.example.shoestore.model.User;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-@Database(entities = {User.class, Category.class, Product.class, CartItem.class, Order.class, OrderDetail.class, Address.class, Favorite.class, Review.class, NotificationItem.class, DeletedNotification.class}, version = 14, exportSchema = false)
+@Database(entities = {User.class, Category.class, Product.class, CartItem.class, Order.class, OrderDetail.class, Address.class, Favorite.class, Review.class, NotificationItem.class, DeletedNotification.class, StockHistory.class}, version = 15, exportSchema = false)
 @TypeConverters({Converters.class})
 public abstract class AppDatabase extends RoomDatabase {
 
@@ -50,6 +52,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract ReviewDao reviewDao();
     public abstract NotificationDao notificationDao();
     public abstract DeletedNotificationDao deletedNotificationDao();
+    public abstract StockHistoryDao stockHistoryDao();
 
     private static volatile AppDatabase INSTANCE;
     private static final int NUMBER_OF_THREADS = 4;

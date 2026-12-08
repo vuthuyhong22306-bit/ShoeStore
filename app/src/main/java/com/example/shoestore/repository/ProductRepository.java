@@ -11,10 +11,11 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 public class ProductRepository {
-    public static final int LOW_STOCK_THRESHOLD = 5;
+    public static final int LOW_STOCK_THRESHOLD = 10;
 
     private final ProductDao productDao;
     private final CategoryDao categoryDao;
+    private final NotificationRepository notificationRepository;
     private final ExecutorService executor;
 
     public ProductRepository(Application application) {
@@ -22,6 +23,7 @@ public class ProductRepository {
         productDao = db.productDao();
         categoryDao = db.categoryDao();
         executor = AppDatabase.databaseWriteExecutor;
+        notificationRepository = new NotificationRepository(application);
         ensureProductsPopulatedAndSynced();
         initFirebaseProductsListener();
     }
@@ -187,7 +189,52 @@ public class ProductRepository {
     }
 
     public void updateProduct(Product product) {
-        executor.execute(() -> productDao.update(product));
+        executor.execute(() -> {
+            Product old = productDao.getProductByIdDirect(product.getId());
+            int oldStock = old != null ? old.getStock() : 999;
+            int newStock = product.getStock();
+
+            productDao.update(product);
+            syncProductToFirebase(product);
+
+            if (notificationRepository != null) {
+                notificationRepository.checkAndSendLowStockNotification(product, oldStock, newStock);
+            }
+
+            recordStockHistory(product, oldStock, newStock, "Cập nhật tồn kho thủ công", "", "Quản trị viên");
+        });
+    }
+
+    private void recordStockHistory(Product product, int oldStock, int newStock, String reason, String orderCode, String performedBy) {
+        try {
+            int change = newStock - oldStock;
+            com.example.shoestore.model.StockHistory history = new com.example.shoestore.model.StockHistory(
+                    "stock_hist_" + product.getId() + "_" + System.currentTimeMillis() + "_" + (int) (Math.random() * 1000),
+                    product.getId(),
+                    product.getName(),
+                    oldStock,
+                    newStock,
+                    change,
+                    reason,
+                    orderCode,
+                    performedBy != null ? performedBy : "Hệ thống",
+                    System.currentTimeMillis()
+            );
+
+            com.example.shoestore.database.AppDatabase.getDatabase(null).stockHistoryDao().insert(history);
+
+            com.google.firebase.database.FirebaseDatabase.getInstance()
+                    .getReference("stock_history")
+                    .child(history.getId())
+                    .setValue(history);
+
+            com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("stock_history")
+                    .document(history.getId())
+                    .set(history);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     public void deleteProduct(Product product) {

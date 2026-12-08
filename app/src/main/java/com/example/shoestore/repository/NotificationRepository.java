@@ -252,6 +252,65 @@ public class NotificationRepository {
         });
     }
 
+    public void checkAndSendLowStockNotification(com.example.shoestore.model.Product product, int oldStock, int newStock) {
+        if (product == null) return;
+
+        boolean wasAboveThreshold = oldStock >= ProductRepository.LOW_STOCK_THRESHOLD;
+        boolean isNowLowStock = newStock < ProductRepository.LOW_STOCK_THRESHOLD && newStock > 0;
+        boolean isNowOutOfStock = newStock <= 0;
+
+        String title;
+        String content;
+        String type;
+
+        if (isNowOutOfStock) {
+            title = "Hết hàng!";
+            content = "Cảnh báo: Sản phẩm \"" + product.getName() + "\" đã HẾT HÀNG (0 đôi). Vui lòng nhập thêm hàng gấp!";
+            type = "OUT_OF_STOCK";
+        } else if (wasAboveThreshold && isNowLowStock) {
+            title = "Sắp hết hàng!";
+            content = "Cảnh báo: Sản phẩm \"" + product.getName() + "\" chỉ còn " + newStock + " đôi, vui lòng nhập thêm hàng.";
+            type = "LOW_STOCK";
+        } else {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+
+        // 1. Notification for Staff
+        NotificationItem staffNotif = new NotificationItem(
+                "notif_lowstock_staff_" + product.getId() + "_" + now,
+                title,
+                content,
+                0,
+                "STAFF",
+                "",
+                now,
+                false,
+                type
+        );
+        sendNotification(staffNotif);
+
+        // 2. Notification for Admin
+        NotificationItem adminNotif = new NotificationItem(
+                "notif_lowstock_admin_" + product.getId() + "_" + now,
+                title,
+                content,
+                0,
+                "ADMIN",
+                "",
+                now,
+                false,
+                type
+        );
+        sendNotification(adminNotif);
+
+        // Send FCM topic push notification to staff_orders topic
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("staff_orders");
+        } catch (Exception ignored) {}
+    }
+
     public void sendOrderPlacedNotifications(Order order) {
         if (order == null) return;
 
