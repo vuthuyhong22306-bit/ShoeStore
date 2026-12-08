@@ -92,7 +92,7 @@ public class NotificationRepository {
 
                     for (DataSnapshot child : snapshot.getChildren()) {
                         try {
-                            NotificationItem item = child.getValue(NotificationItem.class);
+                            NotificationItem item = parseNotificationFromSnap(child);
                             if (item != null) {
                                 if (item.getId() == null || item.getId().isEmpty()) {
                                     item.setId(child.getKey() != null ? child.getKey() : String.valueOf(System.currentTimeMillis()));
@@ -147,6 +147,9 @@ public class NotificationRepository {
                     if (error != null || value == null) return;
                     executor.execute(() -> {
                         List<NotificationItem> syncedList = new ArrayList<>();
+                        int loggedId = SharedPrefManager.getInstance(context).getUserId();
+                        String currentUserId = String.valueOf(loggedId);
+
                         for (DocumentSnapshot doc : value.getDocuments()) {
                             try {
                                 NotificationItem item = doc.toObject(NotificationItem.class);
@@ -157,8 +160,12 @@ public class NotificationRepository {
                                     if (item.getTitle().isEmpty() || item.getContent().isEmpty() || "Thông báo mới".equalsIgnoreCase(item.getTitle())) {
                                         continue;
                                     }
-                                    if (item.isRead() || readNotificationIds.contains(item.getId())) {
+                                    if (deletedNotificationIds.contains(item.getId()) || item.isDeletedForUser(currentUserId)) {
+                                        continue;
+                                    }
+                                    if (item.isRead() || item.isReadForUser(currentUserId) || readNotificationIds.contains(item.getId())) {
                                         item.setRead(true);
+                                        readNotificationIds.add(item.getId());
                                     }
                                     syncedList.add(item);
                                 }
@@ -211,6 +218,90 @@ public class NotificationRepository {
             return "ADMIN".equalsIgnoreCase(tRole) || "ALL".equalsIgnoreCase(tRole) || "ALL".equalsIgnoreCase(tUser) || (tUser != null && tUser.equalsIgnoreCase(userId));
         }
 
+        return false;
+    }
+
+    private NotificationItem parseNotificationFromSnap(DataSnapshot child) {
+        if (child == null) return null;
+        try {
+            NotificationItem item = child.getValue(NotificationItem.class);
+            if (item != null) {
+                if (item.getId() == null || item.getId().isEmpty()) {
+                    item.setId(child.getKey() != null ? child.getKey() : String.valueOf(System.currentTimeMillis()));
+                }
+                return item;
+            }
+        } catch (Exception ignored) {}
+
+        // Fallback manual parsing if direct model deserialization fails (e.g. array/map structure)
+        try {
+            String key = child.getKey() != null ? child.getKey() : String.valueOf(System.currentTimeMillis());
+            String title = getSnapString(child, "title");
+            String content = getSnapString(child, "content", "message");
+            String targetRole = getSnapString(child, "targetRole", "role");
+            String targetUserId = getSnapString(child, "targetUserId", "userId");
+            boolean read = getSnapBoolean(child, "read", "isRead");
+
+            NotificationItem manualItem = new NotificationItem(
+                    key,
+                    title != null ? title : "",
+                    content != null ? content : "",
+                    0,
+                    targetRole != null ? targetRole : "CUSTOMER",
+                    targetUserId != null ? targetUserId : "",
+                    System.currentTimeMillis(),
+                    read,
+                    "GENERAL"
+            );
+
+            if (child.hasChild("readBy")) {
+                Map<String, Boolean> readByMap = new HashMap<>();
+                for (DataSnapshot rChild : child.child("readBy").getChildren()) {
+                    Object rVal = rChild.getValue();
+                    if (rVal instanceof Boolean) {
+                        readByMap.put(rChild.getKey(), (Boolean) rVal);
+                    }
+                }
+                manualItem.setReadBy(readByMap);
+            }
+
+            if (child.hasChild("deletedBy")) {
+                Map<String, Boolean> deletedByMap = new HashMap<>();
+                for (DataSnapshot dChild : child.child("deletedBy").getChildren()) {
+                    Object dVal = dChild.getValue();
+                    if (dVal instanceof Boolean) {
+                        deletedByMap.put(dChild.getKey(), (Boolean) dVal);
+                    }
+                }
+                manualItem.setDeletedBy(deletedByMap);
+            }
+
+            return manualItem;
+        } catch (Exception e) {
+            Log.e(TAG, "Error in manual notification parsing: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static String getSnapString(DataSnapshot snap, String... keys) {
+        for (String key : keys) {
+            if (snap.hasChild(key)) {
+                Object val = snap.child(key).getValue();
+                if (val != null) return String.valueOf(val);
+            }
+        }
+        return null;
+    }
+
+    private static boolean getSnapBoolean(DataSnapshot snap, String... keys) {
+        for (String key : keys) {
+            if (snap.hasChild(key)) {
+                Object val = snap.child(key).getValue();
+                if (val instanceof Boolean) return (Boolean) val;
+                if (val instanceof Number) return ((Number) val).intValue() != 0;
+                if (val != null) return "true".equalsIgnoreCase(String.valueOf(val));
+            }
+        }
         return false;
     }
 
@@ -470,6 +561,13 @@ public class NotificationRepository {
             if (userId != null && !userId.isEmpty()) {
                 itemRef.child("readBy").child(userId).setValue(true);
             }
+
+            try {
+                FirebaseFirestore.getInstance()
+                        .collection("notifications")
+                        .document(id)
+                        .update("read", true, "readBy." + userId, true);
+            } catch (Exception ignored) {}
         });
     }
 
@@ -485,7 +583,7 @@ public class NotificationRepository {
             }
             notificationDao.markAllAsRead(userId, userRole);
 
-            // Update Firebase Realtime Database in batch for user's unread notifications
+            // 1. Update Realtime DB
             DatabaseReference notifRef = FirebaseDatabase.getInstance().getReference("notifications");
             notifRef.addListenerForSingleValueEvent(new ValueEventListener() {
                 @Override
@@ -494,7 +592,7 @@ public class NotificationRepository {
                         Map<String, Object> updates = new HashMap<>();
                         for (DataSnapshot child : snapshot.getChildren()) {
                             try {
-                                NotificationItem item = child.getValue(NotificationItem.class);
+                                NotificationItem item = parseNotificationFromSnap(child);
                                 if (item != null && matchesUserOrRole(item, userId, userRole) && !item.isReadForUser(userId)) {
                                     readNotificationIds.add(item.getId());
                                     updates.put(child.getKey() + "/read", true);
@@ -511,6 +609,37 @@ public class NotificationRepository {
                 @Override
                 public void onCancelled(@NonNull DatabaseError error) {}
             });
+
+            // 2. Update Cloud Firestore in Batches (max 400 docs per WriteBatch)
+            try {
+                FirebaseFirestore fs = FirebaseFirestore.getInstance();
+                fs.collection("notifications").get().addOnSuccessListener(queryDocumentSnapshots -> {
+                    if (queryDocumentSnapshots != null && !queryDocumentSnapshots.isEmpty()) {
+                        com.google.firebase.firestore.WriteBatch batch = fs.batch();
+                        int count = 0;
+                        for (DocumentSnapshot doc : queryDocumentSnapshots.getDocuments()) {
+                            try {
+                                NotificationItem item = doc.toObject(NotificationItem.class);
+                                if (item != null && matchesUserOrRole(item, userId, userRole) && !item.isReadForUser(userId)) {
+                                    readNotificationIds.add(doc.getId());
+                                    batch.update(doc.getReference(), "read", true, "readBy." + userId, true);
+                                    count++;
+                                    if (count >= 400) {
+                                        batch.commit();
+                                        batch = fs.batch();
+                                        count = 0;
+                                    }
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                        if (count > 0) {
+                            batch.commit();
+                        }
+                    }
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "Error updating Firestore markAllAsRead: " + e.getMessage());
+            }
         });
     }
 
@@ -531,11 +660,10 @@ public class NotificationRepository {
                 itemRef.child("deletedBy").child(userId).setValue(true);
             }
 
-            // If targetRole is CUSTOMER and specific to user, delete from node directly
             itemRef.addListenerForSingleValueEvent(new ValueEventListener() {
                 @Override
                 public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    NotificationItem item = snapshot.getValue(NotificationItem.class);
+                    NotificationItem item = parseNotificationFromSnap(snapshot);
                     if (item != null && "CUSTOMER".equalsIgnoreCase(item.getTargetRole())) {
                         itemRef.removeValue();
                     }
@@ -544,6 +672,22 @@ public class NotificationRepository {
                 @Override
                 public void onCancelled(@NonNull DatabaseError error) {}
             });
+
+            try {
+                com.google.firebase.firestore.DocumentReference docRef = FirebaseFirestore.getInstance()
+                        .collection("notifications")
+                        .document(id);
+                docRef.get().addOnSuccessListener(doc -> {
+                    if (doc != null && doc.exists()) {
+                        NotificationItem item = doc.toObject(NotificationItem.class);
+                        if (item != null && "CUSTOMER".equalsIgnoreCase(item.getTargetRole())) {
+                            docRef.delete();
+                        } else {
+                            docRef.update("deletedBy." + userId, true);
+                        }
+                    }
+                });
+            } catch (Exception ignored) {}
         });
     }
 
@@ -566,27 +710,66 @@ public class NotificationRepository {
                 executor.execute(() -> {
                     try {
                         Map<String, Object> updates = new HashMap<>();
-                        for (DataSnapshot child : snapshot.getChildren()) {
-                            NotificationItem item = child.getValue(NotificationItem.class);
-                            if (item != null && matchesUserOrRole(item, userId, userRole)) {
-                                String notifId = item.getId() != null ? item.getId() : child.getKey();
-                                if (notifId != null) {
-                                    deletedNotificationIds.add(notifId);
-                                    try {
-                                        deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(notifId, userId, System.currentTimeMillis()));
-                                    } catch (Exception ignored) {}
+                        if (snapshot.exists()) {
+                            for (DataSnapshot child : snapshot.getChildren()) {
+                                try {
+                                    NotificationItem item = parseNotificationFromSnap(child);
+                                    if (item != null && matchesUserOrRole(item, userId, userRole)) {
+                                        String notifId = item.getId() != null ? item.getId() : child.getKey();
+                                        if (notifId != null) {
+                                            deletedNotificationIds.add(notifId);
+                                            try {
+                                                deletedNotificationDao.insert(new com.example.shoestore.model.DeletedNotification(notifId, userId, System.currentTimeMillis()));
+                                            } catch (Exception ignored) {}
 
-                                    if ("CUSTOMER".equalsIgnoreCase(userRole)) {
-                                        updates.put(notifId, null);
-                                    } else {
-                                        updates.put(notifId + "/deletedBy/" + userId, true);
+                                            if ("CUSTOMER".equalsIgnoreCase(userRole)) {
+                                                updates.put(notifId, null);
+                                            } else {
+                                                updates.put(notifId + "/deletedBy/" + userId, true);
+                                            }
+                                        }
                                     }
-                                }
+                                } catch (Exception ignored) {}
                             }
                         }
 
                         if (!updates.isEmpty()) {
                             notifRef.updateChildren(updates);
+                        }
+
+                        // Firestore Delete in Batches (max 400 docs per batch)
+                        try {
+                            FirebaseFirestore fs = FirebaseFirestore.getInstance();
+                            fs.collection("notifications").get().addOnSuccessListener(queryDocumentSnapshots -> {
+                                if (queryDocumentSnapshots != null && !queryDocumentSnapshots.isEmpty()) {
+                                    com.google.firebase.firestore.WriteBatch batch = fs.batch();
+                                    int count = 0;
+                                    for (DocumentSnapshot doc : queryDocumentSnapshots.getDocuments()) {
+                                        try {
+                                            NotificationItem item = doc.toObject(NotificationItem.class);
+                                            if (item != null && matchesUserOrRole(item, userId, userRole)) {
+                                                deletedNotificationIds.add(doc.getId());
+                                                if ("CUSTOMER".equalsIgnoreCase(userRole)) {
+                                                    batch.delete(doc.getReference());
+                                                } else {
+                                                    batch.update(doc.getReference(), "deletedBy." + userId, true);
+                                                }
+                                                count++;
+                                                if (count >= 400) {
+                                                    batch.commit();
+                                                    batch = fs.batch();
+                                                    count = 0;
+                                                }
+                                            }
+                                        } catch (Exception ignored) {}
+                                    }
+                                    if (count > 0) {
+                                        batch.commit();
+                                    }
+                                }
+                            });
+                        } catch (Exception e) {
+                            Log.e(TAG, "Error in Firestore deleteAllForUser: " + e.getMessage());
                         }
 
                         notificationDao.deleteAllForUser(userId, userRole);
