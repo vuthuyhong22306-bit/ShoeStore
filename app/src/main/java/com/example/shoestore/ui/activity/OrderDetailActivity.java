@@ -109,7 +109,7 @@ public class OrderDetailActivity extends AppCompatActivity {
         String status = currentOrder.getStatus() != null ? currentOrder.getStatus() : "Chờ xác nhận";
 
         String nextStatus = "";
-        if ("Chờ xác nhận".equalsIgnoreCase(status)) {
+        if ("Đang xử lý".equalsIgnoreCase(status) || "Chờ xác nhận".equalsIgnoreCase(status)) {
             nextStatus = "Đang giao";
         } else if ("Đang giao".equalsIgnoreCase(status)) {
             nextStatus = "Đã hoàn thành";
@@ -118,7 +118,11 @@ public class OrderDetailActivity extends AppCompatActivity {
         final String finalNextStatus = nextStatus;
         java.util.List<String> options = new java.util.ArrayList<>();
         if (!finalNextStatus.isEmpty()) {
-            options.add("Chuyển sang " + finalNextStatus);
+            if ("Đang xử lý".equalsIgnoreCase(status)) {
+                options.add("Xác nhận đã nhận tiền (Chuyển sang Đang giao)");
+            } else {
+                options.add("Chuyển sang " + finalNextStatus);
+            }
         }
         options.add("Xem danh mục đơn " + status);
 

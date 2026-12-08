@@ -70,13 +70,21 @@ public class StaffOrderAdapter extends RecyclerView.Adapter<StaffOrderAdapter.St
             binding.tvOrderStatus.setText(order.getStatus());
 
             // Status Badge styling
-            if ("Chờ xác nhận".equals(order.getStatus())) {
+            if ("Đang xử lý".equalsIgnoreCase(order.getStatus())) {
+                binding.tvOrderStatus.setTextColor(Color.parseColor("#E65100"));
+                binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1AE65100"));
+                binding.layoutActionButtons.setVisibility(View.VISIBLE);
+                binding.btnConfirm.setText("Đã nhận tiền");
+                binding.btnReject.setText("Từ chối");
+                binding.btnReject.setVisibility(View.VISIBLE);
+            } else if ("Chờ xác nhận".equalsIgnoreCase(order.getStatus())) {
                 binding.tvOrderStatus.setTextColor(Color.parseColor("#E5192C"));
                 binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1AE5192C"));
                 binding.layoutActionButtons.setVisibility(View.VISIBLE);
                 binding.btnConfirm.setText("Xác nhận");
+                binding.btnReject.setText("Từ chối");
                 binding.btnReject.setVisibility(View.VISIBLE);
-            } else if ("Đang giao".equals(order.getStatus())) {
+            } else if ("Đang giao".equalsIgnoreCase(order.getStatus())) {
                 binding.tvOrderStatus.setTextColor(Color.parseColor("#1565C0"));
                 binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1A1565C0"));
                 binding.layoutActionButtons.setVisibility(View.VISIBLE);
