@@ -30,6 +30,9 @@ public interface OrderDao {
     @Query("SELECT * FROM orders WHERE userId = :userId ORDER BY orderDate DESC")
     LiveData<List<Order>> getOrdersByUser(int userId);
 
+    @Query("SELECT COUNT(*) FROM orders o INNER JOIN order_details od ON o.id = od.orderId WHERE o.userId = :userId AND od.productId = :productId AND o.status != 'Đã hủy' AND o.status != 'Đã từ chối'")
+    LiveData<Integer> hasUserPurchasedProduct(int userId, int productId);
+
     @Query("SELECT o.*, COALESCE((SELECT SUM(od.quantity) FROM order_details od WHERE od.orderId = o.id), 1) AS itemCount FROM orders o WHERE o.userId = :userId AND (o.isReviewed = 0 OR o.isReviewed IS NULL) ORDER BY o.orderDate DESC")
     LiveData<List<OrderWithCount>> getOrdersWithCountByUser(int userId);
 
