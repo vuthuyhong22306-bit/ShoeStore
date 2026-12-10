@@ -3,13 +3,20 @@ package com.example.shoestore.ui.activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
+import android.widget.RatingBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.widget.NestedScrollView;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.example.shoestore.R;
@@ -18,8 +25,10 @@ import com.example.shoestore.model.Product;
 import com.example.shoestore.model.Review;
 import com.example.shoestore.repository.CartRepository;
 import com.example.shoestore.repository.FavoriteRepository;
+import com.example.shoestore.repository.OrderRepository;
 import com.example.shoestore.repository.ProductRepository;
 import com.example.shoestore.repository.ReviewRepository;
+import com.example.shoestore.ui.adapter.ProductReviewAdapter;
 import com.example.shoestore.utils.GuestDataManager;
 import com.example.shoestore.utils.SharedPrefManager;
 import com.google.android.material.chip.Chip;
@@ -27,6 +36,8 @@ import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public class ProductDetailActivity extends AppCompatActivity {
@@ -34,6 +45,7 @@ public class ProductDetailActivity extends AppCompatActivity {
     private CartRepository cartRepository;
     private FavoriteRepository favoriteRepository;
     private ReviewRepository reviewRepository;
+    private OrderRepository orderRepository;
     private Product currentProduct;
     private String selectedSize = "";
     private String selectedColor = "";
@@ -66,6 +78,30 @@ public class ProductDetailActivity extends AppCompatActivity {
 
     private FrameLayout thumb1, thumb2, thumb3, thumb4, thumb5;
     private ImageView ivThumb1, ivThumb2, ivThumb3, ivThumb4, ivThumb5;
+
+    // Product Review UI Elements
+    private TextView tvReviewSectionAvg;
+    private RatingBar ratingBarSummary;
+    private TextView tvReviewSectionTotal;
+    private ProgressBar progressStar5, progressStar4, progressStar3, progressStar2, progressStar1;
+    private TextView tvCountStar5, tvCountStar4, tvCountStar3, tvCountStar2, tvCountStar1;
+
+    private View cardLoginPrompt;
+    private View cardNotPurchasedPrompt;
+    private View btnLoginToReview;
+
+    private View cardReviewForm;
+    private TextView tvReviewFormTitle;
+    private RatingBar ratingBarInput;
+    private EditText etReviewComment;
+    private TextView tvReviewFormError;
+    private View btnSubmitReview;
+    private View btnDeleteUserReview;
+
+    private TextView tvEmptyReviews;
+    private RecyclerView rvProductReviews;
+    private ProductReviewAdapter reviewAdapter;
+    private Review userExistingReview;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -108,6 +144,38 @@ public class ProductDetailActivity extends AppCompatActivity {
         ivThumb4 = findViewById(R.id.ivThumb4);
         ivThumb5 = findViewById(R.id.ivThumb5);
 
+        // Product Review Views
+        tvReviewSectionAvg = findViewById(R.id.tvReviewSectionAvg);
+        ratingBarSummary = findViewById(R.id.ratingBarSummary);
+        tvReviewSectionTotal = findViewById(R.id.tvReviewSectionTotal);
+
+        progressStar5 = findViewById(R.id.progressStar5);
+        progressStar4 = findViewById(R.id.progressStar4);
+        progressStar3 = findViewById(R.id.progressStar3);
+        progressStar2 = findViewById(R.id.progressStar2);
+        progressStar1 = findViewById(R.id.progressStar1);
+
+        tvCountStar5 = findViewById(R.id.tvCountStar5);
+        tvCountStar4 = findViewById(R.id.tvCountStar4);
+        tvCountStar3 = findViewById(R.id.tvCountStar3);
+        tvCountStar2 = findViewById(R.id.tvCountStar2);
+        tvCountStar1 = findViewById(R.id.tvCountStar1);
+
+        cardLoginPrompt = findViewById(R.id.cardLoginPrompt);
+        cardNotPurchasedPrompt = findViewById(R.id.cardNotPurchasedPrompt);
+        btnLoginToReview = findViewById(R.id.btnLoginToReview);
+
+        cardReviewForm = findViewById(R.id.cardReviewForm);
+        tvReviewFormTitle = findViewById(R.id.tvReviewFormTitle);
+        ratingBarInput = findViewById(R.id.ratingBarInput);
+        etReviewComment = findViewById(R.id.etReviewComment);
+        tvReviewFormError = findViewById(R.id.tvReviewFormError);
+        btnSubmitReview = findViewById(R.id.btnSubmitReview);
+        btnDeleteUserReview = findViewById(R.id.btnDeleteUserReview);
+
+        tvEmptyReviews = findViewById(R.id.tvEmptyReviews);
+        rvProductReviews = findViewById(R.id.rvProductReviews);
+
         if (toolbar != null) {
             setSupportActionBar(toolbar);
             if (getSupportActionBar() != null) {
@@ -119,6 +187,17 @@ public class ProductDetailActivity extends AppCompatActivity {
         if (btnBack != null) {
             btnBack.setOnClickListener(v -> finish());
         }
+
+        // Header rating click to smooth scroll to review section
+        View.OnClickListener scrollToReviews = v -> {
+            NestedScrollView scrollView = findViewById(R.id.scrollView);
+            View layoutReviewSection = findViewById(R.id.layoutReviewSection);
+            if (scrollView != null && layoutReviewSection != null) {
+                scrollView.smoothScrollTo(0, layoutReviewSection.getTop());
+            }
+        };
+        if (tvRating != null) tvRating.setOnClickListener(scrollToReviews);
+        if (tvRatingCount != null) tvRatingCount.setOnClickListener(scrollToReviews);
 
         View btnSupport247 = findViewById(R.id.btnSupport247);
         if (btnSupport247 != null) {
@@ -145,10 +224,13 @@ public class ProductDetailActivity extends AppCompatActivity {
         }
 
         int userId = SharedPrefManager.getInstance(this).getUserId();
+        boolean isLoggedIn = SharedPrefManager.getInstance(this).isLoggedIn();
+
         cartRepository = new CartRepository(getApplication());
         productRepository = new ProductRepository(getApplication());
         favoriteRepository = new FavoriteRepository(getApplication());
         reviewRepository = new ReviewRepository(getApplication());
+        orderRepository = new OrderRepository(getApplication());
 
         if (btnHeaderCart != null) {
             btnHeaderCart.setOnClickListener(v -> {
@@ -168,7 +250,7 @@ public class ProductDetailActivity extends AppCompatActivity {
             });
         }
 
-        if (tvCartBadge != null && SharedPrefManager.getInstance(this).isLoggedIn()) {
+        if (tvCartBadge != null && isLoggedIn) {
             cartRepository.getCartItems(userId).observe(this, cartItems -> {
                 if (cartItems != null && !cartItems.isEmpty()) {
                     int totalCount = 0;
@@ -205,9 +287,74 @@ public class ProductDetailActivity extends AppCompatActivity {
             });
         }
 
+        // Initialize Review Adapter
+        if (rvProductReviews != null) {
+            rvProductReviews.setLayoutManager(new LinearLayoutManager(this));
+            reviewAdapter = new ProductReviewAdapter(userId, new ProductReviewAdapter.OnReviewActionListener() {
+                @Override
+                public void onEditReview(Review review) {
+                    if (cardReviewForm != null && cardReviewForm.getVisibility() == View.VISIBLE) {
+                        if (ratingBarInput != null) ratingBarInput.setRating(review.getRating());
+                        if (etReviewComment != null) etReviewComment.setText(review.getComment());
+                        scrollToReviews.onClick(null);
+                    }
+                }
+
+                @Override
+                public void onDeleteReview(Review review) {
+                    new AlertDialog.Builder(ProductDetailActivity.this)
+                            .setTitle("Xóa đánh giá")
+                            .setMessage("Bạn có chắc chắn muốn xóa đánh giá của mình?")
+                            .setPositiveButton("Xóa", (dialog, which) -> {
+                                reviewRepository.deleteReview(review);
+                                userExistingReview = null;
+                                if (etReviewComment != null) {
+                                    etReviewComment.setText("");
+                                    etReviewComment.setTag(null);
+                                }
+                                if (ratingBarInput != null) ratingBarInput.setRating(5);
+                                Toast.makeText(ProductDetailActivity.this, "Đã xóa đánh giá!", Toast.LENGTH_SHORT).show();
+                            })
+                            .setNegativeButton("Hủy", null)
+                            .show();
+                }
+            });
+            rvProductReviews.setAdapter(reviewAdapter);
+        }
+
+        if (btnLoginToReview != null) {
+            btnLoginToReview.setOnClickListener(v -> {
+                if (currentProduct != null) {
+                    GuestDataManager.getInstance(this).savePendingAction("PRODUCT_DETAIL", "REVIEW", currentProduct.getId(), selectedSize, selectedColor, 1, 0);
+                }
+                Toast.makeText(this, R.string.msg_please_login, Toast.LENGTH_SHORT).show();
+                Intent intent = new Intent(ProductDetailActivity.this, LoginActivity.class);
+                startActivity(intent);
+            });
+        }
+
         int productId = getIntent().getIntExtra("PRODUCT_ID", -1);
         if (productId > 0) {
-            if (SharedPrefManager.getInstance(this).isLoggedIn()) {
+            // Check review permission (User must be logged in AND have purchased product)
+            if (isLoggedIn) {
+                orderRepository.hasUserPurchasedProduct(userId, productId).observe(this, purchaseCount -> {
+                    boolean hasPurchased = purchaseCount != null && purchaseCount > 0;
+                    if (cardLoginPrompt != null) cardLoginPrompt.setVisibility(View.GONE);
+                    if (hasPurchased) {
+                        if (cardNotPurchasedPrompt != null) cardNotPurchasedPrompt.setVisibility(View.GONE);
+                        if (cardReviewForm != null) cardReviewForm.setVisibility(View.VISIBLE);
+                    } else {
+                        if (cardNotPurchasedPrompt != null) cardNotPurchasedPrompt.setVisibility(View.VISIBLE);
+                        if (cardReviewForm != null) cardReviewForm.setVisibility(View.GONE);
+                    }
+                });
+            } else {
+                if (cardLoginPrompt != null) cardLoginPrompt.setVisibility(View.VISIBLE);
+                if (cardNotPurchasedPrompt != null) cardNotPurchasedPrompt.setVisibility(View.GONE);
+                if (cardReviewForm != null) cardReviewForm.setVisibility(View.GONE);
+            }
+
+            if (isLoggedIn) {
                 favoriteRepository.isFavorite(userId, productId).observe(this, count -> {
                     isFavorite = (count != null && count > 0);
                     if (ivFavorite != null) {
@@ -239,28 +386,213 @@ public class ProductDetailActivity extends AppCompatActivity {
                 });
             }
 
+            // Observe Reviews Realtime
             reviewRepository.getReviewsByProduct(productId).observe(this, reviews -> {
-                if (tvRating == null || tvRatingCount == null) return;
-                if (reviews != null && !reviews.isEmpty()) {
-                    float sum = 0;
-                    int count = 0;
+                List<Review> validReviews = new ArrayList<>();
+                float sumRating = 0;
+                int count5 = 0, count4 = 0, count3 = 0, count2 = 0, count1 = 0;
+                Review userReviewFound = null;
+
+                if (reviews != null) {
                     for (Review r : reviews) {
                         if (!r.isHidden()) {
-                            sum += r.getRating();
-                            count++;
+                            validReviews.add(r);
+                            float rVal = r.getRating();
+                            sumRating += rVal;
+
+                            int starInt = Math.round(rVal);
+                            if (starInt >= 5) count5++;
+                            else if (starInt == 4) count4++;
+                            else if (starInt == 3) count3++;
+                            else if (starInt == 2) count2++;
+                            else count1++;
+
+                            if (isLoggedIn && r.getUserId() == userId) {
+                                userReviewFound = r;
+                            }
                         }
                     }
-                    if (count > 0) {
-                        float avg = sum / count;
-                        tvRating.setText(String.format(Locale.getDefault(), "%.1f", avg));
-                        tvRatingCount.setText("(" + count + " đánh giá)");
-                    } else {
-                        tvRating.setText("0.0");
-                        tvRatingCount.setText("(Chưa có đánh giá)");
-                    }
+                }
+
+                userExistingReview = userReviewFound;
+
+                int totalCount = validReviews.size();
+                if (totalCount > 0) {
+                    float avg = sumRating / totalCount;
+                    String avgStr = String.format(Locale.getDefault(), "%.1f", avg);
+
+                    if (tvRating != null) tvRating.setText(avgStr);
+                    if (tvRatingCount != null) tvRatingCount.setText("(" + totalCount + " đánh giá)");
+
+                    if (tvReviewSectionAvg != null) tvReviewSectionAvg.setText(avgStr);
+                    if (ratingBarSummary != null) ratingBarSummary.setRating(avg);
+                    if (tvReviewSectionTotal != null) tvReviewSectionTotal.setText(totalCount + " đánh giá");
+
+                    if (progressStar5 != null) progressStar5.setProgress((count5 * 100) / totalCount);
+                    if (progressStar4 != null) progressStar4.setProgress((count4 * 100) / totalCount);
+                    if (progressStar3 != null) progressStar3.setProgress((count3 * 100) / totalCount);
+                    if (progressStar2 != null) progressStar2.setProgress((count2 * 100) / totalCount);
+                    if (progressStar1 != null) progressStar1.setProgress((count1 * 100) / totalCount);
+
+                    if (tvCountStar5 != null) tvCountStar5.setText(String.valueOf(count5));
+                    if (tvCountStar4 != null) tvCountStar4.setText(String.valueOf(count4));
+                    if (tvCountStar3 != null) tvCountStar3.setText(String.valueOf(count3));
+                    if (tvCountStar2 != null) tvCountStar2.setText(String.valueOf(count2));
+                    if (tvCountStar1 != null) tvCountStar1.setText(String.valueOf(count1));
+
+                    if (tvEmptyReviews != null) tvEmptyReviews.setVisibility(View.GONE);
+                    if (rvProductReviews != null) rvProductReviews.setVisibility(View.VISIBLE);
                 } else {
-                    tvRating.setText("0.0");
-                    tvRatingCount.setText("(Chưa có đánh giá)");
+                    if (tvRating != null) tvRating.setText("0.0");
+                    if (tvRatingCount != null) tvRatingCount.setText("(Chưa có đánh giá)");
+
+                    if (tvReviewSectionAvg != null) tvReviewSectionAvg.setText("0.0");
+                    if (ratingBarSummary != null) ratingBarSummary.setRating(0);
+                    if (tvReviewSectionTotal != null) tvReviewSectionTotal.setText("0 đánh giá");
+
+                    if (progressStar5 != null) progressStar5.setProgress(0);
+                    if (progressStar4 != null) progressStar4.setProgress(0);
+                    if (progressStar3 != null) progressStar3.setProgress(0);
+                    if (progressStar2 != null) progressStar2.setProgress(0);
+                    if (progressStar1 != null) progressStar1.setProgress(0);
+
+                    if (tvCountStar5 != null) tvCountStar5.setText("0");
+                    if (tvCountStar4 != null) tvCountStar4.setText("0");
+                    if (tvCountStar3 != null) tvCountStar3.setText("0");
+                    if (tvCountStar2 != null) tvCountStar2.setText("0");
+                    if (tvCountStar1 != null) tvCountStar1.setText("0");
+
+                    if (tvEmptyReviews != null) tvEmptyReviews.setVisibility(View.VISIBLE);
+                    if (rvProductReviews != null) rvProductReviews.setVisibility(View.GONE);
+                }
+
+                if (reviewAdapter != null) {
+                    reviewAdapter.setReviews(validReviews);
+                }
+
+                // Update form according to user's existing review
+                if (isLoggedIn) {
+                    if (userExistingReview != null) {
+                        if (tvReviewFormTitle != null) tvReviewFormTitle.setText("Sửa đánh giá của bạn");
+                        if (ratingBarInput != null) ratingBarInput.setRating(userExistingReview.getRating());
+                        if (etReviewComment != null && (etReviewComment.getText().toString().trim().isEmpty() || etReviewComment.getTag() == null)) {
+                            etReviewComment.setText(userExistingReview.getComment());
+                            etReviewComment.setTag("PREFILLED");
+                        }
+                        if (btnSubmitReview != null && btnSubmitReview instanceof TextView) {
+                            ((TextView) btnSubmitReview).setText("Cập nhật đánh giá");
+                        }
+                        if (btnDeleteUserReview != null) btnDeleteUserReview.setVisibility(View.VISIBLE);
+                    } else {
+                        if (tvReviewFormTitle != null) tvReviewFormTitle.setText("Viết đánh giá của bạn");
+                        if (btnSubmitReview != null && btnSubmitReview instanceof TextView) {
+                            ((TextView) btnSubmitReview).setText("Gửi đánh giá");
+                        }
+                        if (btnDeleteUserReview != null) btnDeleteUserReview.setVisibility(View.GONE);
+                    }
+                }
+            });
+        }
+
+        // Submit Review Button Click
+        if (btnSubmitReview != null) {
+            btnSubmitReview.setOnClickListener(v -> {
+                if (!SharedPrefManager.getInstance(this).isLoggedIn()) {
+                    Toast.makeText(this, "Vui lòng đăng nhập để gửi đánh giá", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                float rating = ratingBarInput != null ? ratingBarInput.getRating() : 5;
+                String comment = etReviewComment != null ? etReviewComment.getText().toString().trim() : "";
+
+                if (rating < 1) {
+                    if (tvReviewFormError != null) {
+                        tvReviewFormError.setText("Vui lòng chọn số sao đánh giá (1 đến 5 sao)");
+                        tvReviewFormError.setVisibility(View.VISIBLE);
+                    }
+                    return;
+                }
+
+                if (comment.isEmpty()) {
+                    if (tvReviewFormError != null) {
+                        tvReviewFormError.setText("Vui lòng nhập nội dung đánh giá");
+                        tvReviewFormError.setVisibility(View.VISIBLE);
+                    }
+                    return;
+                }
+
+                if (comment.length() > 500) {
+                    if (tvReviewFormError != null) {
+                        tvReviewFormError.setText("Nội dung đánh giá tối đa 500 ký tự");
+                        tvReviewFormError.setVisibility(View.VISIBLE);
+                    }
+                    return;
+                }
+
+                if (tvReviewFormError != null) tvReviewFormError.setVisibility(View.GONE);
+
+                String userName = SharedPrefManager.getInstance(this).getUserName();
+                if (userName == null || userName.trim().isEmpty()) {
+                    userName = SharedPrefManager.getInstance(this).getUserEmail();
+                }
+                if (userName == null || userName.trim().isEmpty()) {
+                    userName = "Khách hàng";
+                }
+
+                String variantStr = (selectedSize != null && !selectedSize.isEmpty() ? "Size " + selectedSize : "") +
+                        (selectedColor != null && !selectedColor.isEmpty() ? " · " + selectedColor : "");
+
+                if (userExistingReview != null) {
+                    userExistingReview.setRating(rating);
+                    userExistingReview.setComment(comment);
+                    if (!variantStr.trim().isEmpty()) {
+                        userExistingReview.setVariantInfo(variantStr);
+                    }
+                    userExistingReview.setTimestamp(System.currentTimeMillis());
+                    reviewRepository.updateReview(userExistingReview);
+                    Toast.makeText(this, "Đã cập nhật đánh giá thành công!", Toast.LENGTH_SHORT).show();
+                } else if (currentProduct != null) {
+                    Review newReview = new Review(
+                            currentProduct.getId(),
+                            currentProduct.getName(),
+                            userId,
+                            userName,
+                            rating,
+                            comment,
+                            variantStr,
+                            System.currentTimeMillis(),
+                            false,
+                            0
+                    );
+                    reviewRepository.insertReview(newReview);
+                    Toast.makeText(this, "Cảm ơn bạn đã đánh giá sản phẩm!", Toast.LENGTH_SHORT).show();
+                }
+
+                if (etReviewComment != null) {
+                    etReviewComment.clearFocus();
+                }
+            });
+        }
+
+        // Delete User Review Button Click
+        if (btnDeleteUserReview != null) {
+            btnDeleteUserReview.setOnClickListener(v -> {
+                if (userExistingReview != null) {
+                    new AlertDialog.Builder(this)
+                            .setTitle("Xóa đánh giá")
+                            .setMessage("Bạn có chắc chắn muốn xóa đánh giá của mình?")
+                            .setPositiveButton("Xóa", (dialog, which) -> {
+                                reviewRepository.deleteReview(userExistingReview);
+                                userExistingReview = null;
+                                if (etReviewComment != null) {
+                                    etReviewComment.setText("");
+                                    etReviewComment.setTag(null);
+                                }
+                                if (ratingBarInput != null) ratingBarInput.setRating(5);
+                                Toast.makeText(this, "Đã xóa đánh giá!", Toast.LENGTH_SHORT).show();
+                            })
+                            .setNegativeButton("Hủy", null)
+                            .show();
                 }
             });
         }

@@ -297,6 +297,10 @@ public class OrderRepository {
         return orderDao.getOrdersByUser(userId);
     }
 
+    public LiveData<Integer> hasUserPurchasedProduct(int userId, int productId) {
+        return orderDao.hasUserPurchasedProduct(userId, productId);
+    }
+
     public LiveData<List<OrderWithCount>> getOrdersWithCountByUser(int userId) {
         return orderDao.getOrdersWithCountByUser(userId);
     }

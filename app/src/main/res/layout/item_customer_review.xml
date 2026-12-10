@@ -32,6 +32,21 @@
                 android:layout_alignParentStart="true"
                 android:layout_centerVertical="true" />
 
+            <TextView
+                android:id="@+id/tvVerifiedBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_toEndOf="@id/tvReviewerName"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_badge_green"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:text="✓ Đã mua hàng"
+                android:textColor="#166534"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
             <LinearLayout
                 android:id="@+id/layoutRatingStars"
                 android:layout_width="wrap_content"
