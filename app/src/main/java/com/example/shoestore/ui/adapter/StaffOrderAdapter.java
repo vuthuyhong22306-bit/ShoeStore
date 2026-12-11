@@ -24,7 +24,7 @@ public class StaffOrderAdapter extends RecyclerView.Adapter<StaffOrderAdapter.St
 
     public interface OnOrderActionListener {
         void onConfirmOrder(Order order);
-        void onRejectOrder(Order order);
+        void onRejectOrder(Order order, String reason);
         void onOrderClick(Order order);
     }
 
@@ -72,41 +72,78 @@ public class StaffOrderAdapter extends RecyclerView.Adapter<StaffOrderAdapter.St
             binding.tvOrderCode.setText("Đơn #DH" + String.format(Locale.getDefault(), "%04d", order.getId()));
             binding.tvOrderStatus.setText(order.getStatus());
 
+            String st = order.getStatus() != null ? order.getStatus().trim() : "";
+
             // Status Badge styling
-            if ("Đang xử lý".equalsIgnoreCase(order.getStatus())) {
+            if ("Đang xử lý".equalsIgnoreCase(st)) {
                 binding.tvOrderStatus.setTextColor(Color.parseColor("#E65100"));
                 binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1AE65100"));
+                binding.tvStockNotice.setVisibility(View.GONE);
                 binding.layoutActionButtons.setVisibility(View.VISIBLE);
                 binding.btnConfirm.setText("Đã nhận tiền");
                 binding.btnReject.setText("Từ chối");
                 binding.btnReject.setVisibility(View.VISIBLE);
-            } else if ("Chờ xác nhận".equalsIgnoreCase(order.getStatus())) {
+            } else if ("Chờ xác nhận".equalsIgnoreCase(st)) {
                 binding.tvOrderStatus.setTextColor(Color.parseColor("#E5192C"));
                 binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1AE5192C"));
+                binding.tvStockNotice.setVisibility(View.GONE);
                 binding.layoutActionButtons.setVisibility(View.VISIBLE);
                 binding.btnConfirm.setText("Xác nhận");
                 binding.btnReject.setText("Từ chối");
                 binding.btnReject.setVisibility(View.VISIBLE);
-            } else if ("Đang giao".equalsIgnoreCase(order.getStatus())) {
+            } else if ("Đang giao".equalsIgnoreCase(st)) {
                 binding.tvOrderStatus.setTextColor(Color.parseColor("#1565C0"));
                 binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1A1565C0"));
+                binding.tvStockNotice.setVisibility(View.GONE);
                 binding.layoutActionButtons.setVisibility(View.VISIBLE);
                 binding.btnConfirm.setText("Hoàn thành");
                 binding.btnReject.setVisibility(View.GONE);
-            } else if ("Đã hoàn thành".equals(order.getStatus())) {
+            } else if ("Đã hoàn thành".equalsIgnoreCase(st)) {
                 binding.tvOrderStatus.setTextColor(Color.parseColor("#2E7D32"));
                 binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1A2E7D32"));
+                binding.tvStockNotice.setVisibility(View.GONE);
                 binding.layoutActionButtons.setVisibility(View.GONE);
-            } else if ("Yêu cầu trả hàng".equals(order.getStatus())) {
+            } else if ("Yêu cầu trả hàng".equalsIgnoreCase(st) || "Chờ duyệt".equalsIgnoreCase(st)) {
                 binding.tvOrderStatus.setTextColor(Color.parseColor("#D32F2F"));
                 binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1AD32F2F"));
+                binding.tvStockNotice.setVisibility(View.GONE);
+                binding.etRejectReason.setVisibility(View.VISIBLE);
+                binding.etRejectReason.setText("");
                 binding.layoutActionButtons.setVisibility(View.VISIBLE);
-                binding.btnConfirm.setText("Đồng ý trả");
-                binding.btnReject.setText("Từ chối trả");
+                binding.btnConfirm.setText("Chấp nhận");
+                binding.btnReject.setText("Từ chối");
                 binding.btnReject.setVisibility(View.VISIBLE);
+            } else if ("Đã chấp nhận".equalsIgnoreCase(st) || "Đã chấp nhận trả".equalsIgnoreCase(st)) {
+                binding.tvOrderStatus.setText("Đã chấp nhận trả");
+                binding.tvOrderStatus.setTextColor(Color.parseColor("#E65100"));
+                binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1AE65100"));
+                binding.tvStockNotice.setVisibility(View.VISIBLE);
+                binding.tvStockNotice.setText("💡 Tồn kho sẽ được cộng lại tự động khi nhận hàng");
+                binding.etRejectReason.setVisibility(View.GONE);
+                binding.layoutActionButtons.setVisibility(View.VISIBLE);
+                binding.btnConfirm.setText("Xác nhận đã nhận hàng trả");
+                binding.btnReject.setVisibility(View.GONE);
+            } else if ("Đã nhận hàng trả".equalsIgnoreCase(st) || "Đã nhận hàng".equalsIgnoreCase(st)) {
+                binding.tvOrderStatus.setText("Đã nhận hàng trả");
+                binding.tvOrderStatus.setTextColor(Color.parseColor("#1565C0"));
+                binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1A1565C0"));
+                binding.tvStockNotice.setVisibility(View.GONE);
+                binding.etRejectReason.setVisibility(View.GONE);
+                binding.layoutActionButtons.setVisibility(View.VISIBLE);
+                binding.btnConfirm.setText("Xác nhận hoàn tiền");
+                binding.btnReject.setVisibility(View.GONE);
+            } else if ("Đã hoàn tiền".equalsIgnoreCase(st) || "Đã hoàn trả".equalsIgnoreCase(st)) {
+                binding.tvOrderStatus.setText("Đã hoàn tiền");
+                binding.tvOrderStatus.setTextColor(Color.parseColor("#2E7D32"));
+                binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1A2E7D32"));
+                binding.tvStockNotice.setVisibility(View.GONE);
+                binding.etRejectReason.setVisibility(View.GONE);
+                binding.layoutActionButtons.setVisibility(View.GONE);
             } else {
                 binding.tvOrderStatus.setTextColor(Color.parseColor("#757575"));
                 binding.tvOrderStatus.setBackgroundColor(Color.parseColor("#1A757575"));
+                binding.tvStockNotice.setVisibility(View.GONE);
+                binding.etRejectReason.setVisibility(View.GONE);
                 binding.layoutActionButtons.setVisibility(View.GONE);
             }
 
@@ -126,15 +163,29 @@ public class StaffOrderAdapter extends RecyclerView.Adapter<StaffOrderAdapter.St
                 }
             });
 
-            // Reject Button Action with Confirmation Dialog
+            // Reject Button Action
             binding.btnReject.setOnClickListener(v -> {
+                if ("Yêu cầu trả hàng".equalsIgnoreCase(st) || "Chờ duyệt".equalsIgnoreCase(st)) {
+                    String reason = binding.etRejectReason.getText().toString().trim();
+                    if (reason.isEmpty()) {
+                        binding.etRejectReason.setError("Vui lòng nhập lý do từ chối");
+                        Toast.makeText(binding.getRoot().getContext(),
+                                "Vui lòng nhập lý do từ chối!", Toast.LENGTH_SHORT).show();
+                        return; // Không gọi Firebase!
+                    }
+                    if (listener != null) {
+                        listener.onRejectOrder(order, reason);
+                    }
+                    return;
+                }
+
                 Context context = binding.getRoot().getContext();
                 new AlertDialog.Builder(context)
                         .setTitle("Xác nhận từ chối")
                         .setMessage("Bạn có chắc chắn muốn từ chối đơn hàng #" + order.getId() + " này không?")
                         .setPositiveButton("Từ chối đơn", (dialog, which) -> {
                             if (listener != null) {
-                                listener.onRejectOrder(order);
+                                listener.onRejectOrder(order, "Cửa hàng từ chối đơn hàng");
                             }
                         })
                         .setNegativeButton("Hủy", null)

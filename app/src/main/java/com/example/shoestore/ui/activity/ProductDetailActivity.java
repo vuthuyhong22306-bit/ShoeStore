@@ -278,7 +278,8 @@ public class ProductDetailActivity extends AppCompatActivity {
 
         if (btnPlus != null) {
             btnPlus.setOnClickListener(v -> {
-                if (currentProduct != null && quantity < currentProduct.getStock()) {
+                int vStock = currentProduct != null ? currentProduct.getStockForVariant(selectedSize, selectedColor) : 0;
+                if (currentProduct != null && quantity < vStock) {
                     quantity++;
                     if (tvQuantity != null) tvQuantity.setText(String.valueOf(quantity));
                 } else if (currentProduct != null) {
@@ -629,8 +630,8 @@ public class ProductDetailActivity extends AppCompatActivity {
                     Toast.makeText(ProductDetailActivity.this, "Vui lòng chọn màu", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                if (currentProduct == null || currentProduct.getStock() <= 0) {
-                    Toast.makeText(ProductDetailActivity.this, "Sản phẩm đã hết hàng", Toast.LENGTH_SHORT).show();
+                if (currentProduct == null || currentProduct.getStockForVariant(selectedSize, selectedColor) <= 0) {
+                    Toast.makeText(ProductDetailActivity.this, "Biến thể này đã hết hàng", Toast.LENGTH_SHORT).show();
                     return;
                 }
 
@@ -654,13 +655,60 @@ public class ProductDetailActivity extends AppCompatActivity {
         }
     }
 
+    private void updateVariantStockDisplay() {
+        if (currentProduct == null) return;
+        int variantStock = 0;
+        if (selectedSize != null && !selectedSize.trim().isEmpty() && selectedColor != null && !selectedColor.trim().isEmpty()) {
+            variantStock = currentProduct.getStockForVariant(selectedSize, selectedColor);
+        } else {
+            variantStock = currentProduct.getStock();
+        }
+
+        if (variantStock <= 0) {
+            if (tvStock != null) {
+                tvStock.setText("Hết hàng (0 đôi)");
+                tvStock.setTextColor(0xFFD0343C);
+            }
+            quantity = 1;
+            if (tvQuantity != null) tvQuantity.setText("1");
+            if (btnAddToCart != null) {
+                btnAddToCart.setEnabled(false);
+                btnAddToCart.setAlpha(0.5f);
+            }
+            if (btnBuyNow != null) {
+                btnBuyNow.setEnabled(false);
+                btnBuyNow.setAlpha(0.5f);
+            }
+        } else {
+            if (tvStock != null) {
+                tvStock.setText("Tồn kho: " + variantStock);
+                tvStock.setTextColor(0xFF475569);
+            }
+            if (quantity > variantStock) {
+                quantity = variantStock;
+            }
+            if (quantity < 1) {
+                quantity = 1;
+            }
+            if (tvQuantity != null) tvQuantity.setText(String.valueOf(quantity));
+
+            if (btnAddToCart != null) {
+                btnAddToCart.setEnabled(true);
+                btnAddToCart.setAlpha(1.0f);
+            }
+            if (btnBuyNow != null) {
+                btnBuyNow.setEnabled(true);
+                btnBuyNow.setAlpha(1.0f);
+            }
+        }
+    }
+
     private void displayProductDetails(Product product) {
         if (tvProductName != null) tvProductName.setText(product.getName());
 
         NumberFormat formatter = NumberFormat.getCurrencyInstance(new Locale.Builder().setLanguage("vi").setRegion("VN").build());
         if (tvProductPrice != null) tvProductPrice.setText(formatter.format(product.getPrice()));
         if (tvProductDescription != null) tvProductDescription.setText(product.getDescription());
-        if (tvStock != null) tvStock.setText("Tồn kho: " + product.getStock());
 
         String imageUrl = product.getImage();
         if (imageUrl == null || imageUrl.trim().isEmpty()) {
@@ -679,6 +727,7 @@ public class ProductDetailActivity extends AppCompatActivity {
         setupThumbnails(imageUrl);
         setupSizeChips(product);
         setupColorChips(product);
+        updateVariantStockDisplay();
     }
 
     private void setupThumbnails(String mainImageUrl) {
@@ -747,6 +796,7 @@ public class ProductDetailActivity extends AppCompatActivity {
             } else {
                 selectedSize = "";
             }
+            updateVariantStockDisplay();
         });
     }
 
@@ -785,6 +835,7 @@ public class ProductDetailActivity extends AppCompatActivity {
             } else {
                 selectedColor = "";
             }
+            updateVariantStockDisplay();
         });
     }
 
@@ -801,14 +852,15 @@ public class ProductDetailActivity extends AppCompatActivity {
             Toast.makeText(this, "Vui lòng chọn màu", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (currentProduct == null || currentProduct.getStock() <= 0) {
-            Toast.makeText(this, "Sản phẩm đã hết hàng", Toast.LENGTH_SHORT).show();
+        int vStock = currentProduct != null ? currentProduct.getStockForVariant(selectedSize, selectedColor) : 0;
+        if (currentProduct == null || vStock <= 0) {
+            Toast.makeText(this, "Biến thể này đã hết hàng", Toast.LENGTH_SHORT).show();
             return;
         }
 
         int userId = SharedPrefManager.getInstance(this).getUserId();
         CartItem cartItem = new CartItem(userId, currentProduct.getId(), selectedSize, selectedColor, quantity);
-        cartRepository.addToCart(cartItem, currentProduct.getStock(), new CartRepository.OnCartActionCallback() {
+        cartRepository.addToCart(cartItem, vStock, new CartRepository.OnCartActionCallback() {
             @Override
             public void onSuccess() {
                 runOnUiThread(() -> {

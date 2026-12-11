@@ -57,8 +57,7 @@ public class AdminReturnsActivity extends AppCompatActivity {
             allReturnOrders.clear();
             if (orders != null) {
                 for (Order o : orders) {
-                    String st = o.getStatus();
-                    if (st != null && (st.contains("trả hàng") || st.contains("hoàn") || st.contains("từ chối") || st.equalsIgnoreCase("Chờ duyệt"))) {
+                    if (o != null && Order.isReturnOrderStatus(o.getStatus())) {
                         allReturnOrders.add(o);
                     }
                 }
@@ -106,14 +105,14 @@ public class AdminReturnsActivity extends AppCompatActivity {
     private void filterAndDisplayReturns() {
         List<Order> filtered = new ArrayList<>();
         for (Order o : allReturnOrders) {
-            String st = o.getStatus() != null ? o.getStatus() : "";
+            String st = o.getStatus() != null ? o.getStatus().trim() : "";
             if ("Tất cả".equals(selectedStatusFilter)) {
                 filtered.add(o);
-            } else if ("Chờ duyệt".equals(selectedStatusFilter) && (st.equalsIgnoreCase("Yêu cầu trả hàng") || st.equalsIgnoreCase("Chờ duyệt"))) {
+            } else if ("Chờ duyệt".equals(selectedStatusFilter) && ("Yêu cầu trả hàng".equalsIgnoreCase(st) || "Chờ duyệt".equalsIgnoreCase(st))) {
                 filtered.add(o);
             } else if ("Đã từ chối".equals(selectedStatusFilter) && (st.contains("từ chối") || st.contains("Từ chối"))) {
                 filtered.add(o);
-            } else if ("Đang hoàn".equals(selectedStatusFilter) && (st.contains("Chấp nhận") || st.contains("Đã nhận hàng") || st.contains("Đang hoàn"))) {
+            } else if ("Đang hoàn".equals(selectedStatusFilter) && (st.contains("Chấp nhận") || st.contains("Đã nhận hàng") || st.contains("Đang hoàn") || st.contains("hoàn"))) {
                 filtered.add(o);
             }
         }
@@ -238,11 +237,10 @@ public class AdminReturnsActivity extends AppCompatActivity {
                     setStepState(4);
                 }
 
-                binding.btnApprove.setOnClickListener(v -> {
-                    order.setStatus("Chấp nhận trả hàng");
-                    orderRepository.updateOrderStatus(order);
+                binding.btnApprove.setOnClickListener(v -> orderRepository.acceptReturnOrder(order, () -> {
                     Toast.makeText(AdminReturnsActivity.this, "Đã duyệt yêu cầu trả hàng!", Toast.LENGTH_SHORT).show();
-                });
+                    AdminReturnsActivity.this.filterAndDisplayReturns();
+                }));
 
                 binding.btnReject.setOnClickListener(v -> showRejectReasonDialog(order));
 
@@ -254,14 +252,16 @@ public class AdminReturnsActivity extends AppCompatActivity {
 
                 binding.btnConfirmRefund.setOnClickListener(v -> {
                     String currentSt = order.getStatus() != null ? order.getStatus() : "";
-                    if (currentSt.equalsIgnoreCase("Chấp nhận trả hàng") || currentSt.equalsIgnoreCase("Chấp nhận")) {
-                        order.setStatus("Đã nhận hàng trả");
-                        orderRepository.updateOrderStatus(order);
-                        Toast.makeText(AdminReturnsActivity.this, "Đã xác nhận nhận hàng trả thành công!", Toast.LENGTH_SHORT).show();
+                    if (currentSt.equalsIgnoreCase("Chấp nhận trả hàng") || currentSt.equalsIgnoreCase("Chấp nhận") || currentSt.equalsIgnoreCase("Đã chấp nhận")) {
+                        orderRepository.confirmReceivedReturnGoods(order, () -> {
+                            Toast.makeText(AdminReturnsActivity.this, "Đã xác nhận nhận hàng trả thành công!", Toast.LENGTH_SHORT).show();
+                            AdminReturnsActivity.this.filterAndDisplayReturns();
+                        });
                     } else if (currentSt.equalsIgnoreCase("Đã nhận hàng trả") || currentSt.equalsIgnoreCase("Đã nhận hàng")) {
-                        order.setStatus("Đã hoàn tiền");
-                        orderRepository.updateOrderStatus(order);
-                        Toast.makeText(AdminReturnsActivity.this, "Đã hoàn tất thủ tục hoàn tiền!", Toast.LENGTH_SHORT).show();
+                        orderRepository.confirmRefund(order, () -> {
+                            Toast.makeText(AdminReturnsActivity.this, "Đã hoàn tất thủ tục hoàn tiền!", Toast.LENGTH_SHORT).show();
+                            AdminReturnsActivity.this.filterAndDisplayReturns();
+                        });
                     }
                 });
             }

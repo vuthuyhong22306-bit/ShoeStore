@@ -29,6 +29,7 @@ public class OrderDetailAdapter extends RecyclerView.Adapter<OrderDetailAdapter.
     private String orderStatus;
     private int orderId;
     private int currentUserId;
+    private String userRole;
     private OnReviewClickListener reviewClickListener;
 
     public interface OnReviewClickListener {
@@ -40,10 +41,11 @@ public class OrderDetailAdapter extends RecyclerView.Adapter<OrderDetailAdapter.
         this.lifecycleOwner = lifecycleOwner;
     }
 
-    public void setOrderInfo(int orderId, String orderStatus, int currentUserId, com.example.shoestore.repository.ReviewRepository reviewRepo, OnReviewClickListener listener) {
+    public void setOrderInfo(int orderId, String orderStatus, int currentUserId, String userRole, com.example.shoestore.repository.ReviewRepository reviewRepo, OnReviewClickListener listener) {
         this.orderId = orderId;
         this.orderStatus = orderStatus;
         this.currentUserId = currentUserId;
+        this.userRole = userRole;
         this.reviewRepository = reviewRepo;
         this.reviewClickListener = listener;
         notifyDataSetChanged();
@@ -138,8 +140,9 @@ public class OrderDetailAdapter extends RecyclerView.Adapter<OrderDetailAdapter.
                             }
                         }
 
-                        // Check Review status if order is completed
-                        if (("Hoàn thành".equalsIgnoreCase(orderStatus) || "Đã hoàn thành".equalsIgnoreCase(orderStatus) || "Đã giao".equalsIgnoreCase(orderStatus)) && reviewRepository != null) {
+                        // Check Review status if order is completed (ONLY FOR CUSTOMERS)
+                        boolean isStaffOrAdmin = "ADMIN".equalsIgnoreCase(userRole) || "STAFF".equalsIgnoreCase(userRole);
+                        if (!isStaffOrAdmin && ("Hoàn thành".equalsIgnoreCase(orderStatus) || "Đã hoàn thành".equalsIgnoreCase(orderStatus) || "Đã giao".equalsIgnoreCase(orderStatus)) && reviewRepository != null) {
                             binding.btnReview.setVisibility(View.VISIBLE);
                             reviewRepository.getReviewForOrderItem(currentUserId, detail.getProductId(), orderId).observe(lifecycleOwner, review -> {
                                 if (review != null) {

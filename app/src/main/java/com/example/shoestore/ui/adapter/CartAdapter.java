@@ -69,7 +69,7 @@ public class CartAdapter extends RecyclerView.Adapter<CartAdapter.CartViewHolder
 
             if (product != null) {
                 binding.tvProductName.setText(product.getName());
-                stock = product.getStock();
+                stock = product.getStockForVariant(item.getSize(), item.getColor());
 
                 DecimalFormat df = new DecimalFormat("#,###");
                 String formattedPrice = df.format(product.getPrice()).replace(',', '.') + "đ";

@@ -132,7 +132,7 @@
                                 android:id="@+id/ivStep2"
                                 android:layout_width="26dp"
                                 android:layout_height="26dp"
-                                android:src="@drawable/ic_tracking_current_red" />
+                                android:src="@drawable/ic_tracking_check_red" />
 
                             <TextView
                                 android:id="@+id/tvStep2Title"
@@ -214,6 +214,7 @@
                             android:orientation="horizontal">
 
                             <TextView
+                                android:id="@+id/tvCancelledBadge"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:background="@drawable/bg_badge_red_solid"
@@ -487,7 +488,7 @@
                 android:layout_height="48dp"
                 android:layout_marginTop="16dp"
                 android:background="@drawable/bg_btn_red_pill"
-                android:text="Cập nhật trạng thái đơn hàng (Nhân viên)"
+                android:text="Cập nhật trạng thái đơn hàng"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="15sp"
