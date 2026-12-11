@@ -36,7 +36,10 @@ public class StaffOrderAdapter extends RecyclerView.Adapter<StaffOrderAdapter.St
     }
 
     public void setOrders(List<Order> orders) {
-        this.orderList = orders != null ? orders : new ArrayList<>();
+        this.orderList.clear();
+        if (orders != null) {
+            this.orderList.addAll(orders);
+        }
         notifyDataSetChanged();
     }
 

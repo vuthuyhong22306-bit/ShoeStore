@@ -105,21 +105,29 @@ public class OrderRepository {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
                 executor.execute(() -> {
-                    List<OrderDetail> syncedDetails = new ArrayList<>();
                     for (DataSnapshot orderChild : snapshot.getChildren()) {
-                        for (DataSnapshot detailChild : orderChild.getChildren()) {
-                            try {
+                        try {
+                            int orderId = Integer.parseInt(orderChild.getKey());
+                            List<OrderDetail> syncedDetails = new ArrayList<>();
+                            int idx = 1;
+                            for (DataSnapshot detailChild : orderChild.getChildren()) {
                                 OrderDetail detail = detailChild.getValue(OrderDetail.class);
                                 if (detail != null) {
+                                    detail.setOrderId(orderId);
+                                    if (detail.getId() <= 0) {
+                                        detail.setId(Math.abs(orderId * 10000 + idx));
+                                    }
                                     syncedDetails.add(detail);
+                                    idx++;
                                 }
-                            } catch (Exception e) {
-                                Log.e(TAG, "Error parsing order detail snapshot: " + e.getMessage());
                             }
+                            if (!syncedDetails.isEmpty()) {
+                                orderDetailDao.deleteOrderDetailsByOrderId(orderId);
+                                orderDetailDao.insertOrderDetails(syncedDetails);
+                            }
+                        } catch (Exception e) {
+                            Log.e(TAG, "Error parsing order detail snapshot: " + e.getMessage());
                         }
-                    }
-                    if (!syncedDetails.isEmpty()) {
-                        orderDetailDao.insertOrderDetails(syncedDetails);
                     }
                 });
             }
@@ -181,6 +189,8 @@ public class OrderRepository {
                     order.setStatus("Chờ xác nhận");
                 }
 
+                String orderIdStr = String.valueOf(order.getId());
+
                 // 1. Atomic Stock Verification
                 for (CartItem item : cartItems) {
                     Product p = productDao.getProductByIdDirect(item.getProductId());
@@ -195,17 +205,21 @@ public class OrderRepository {
                     }
                 }
 
-                long orderId = orderDao.insert(order);
-
+                // 2. Build Order Details - 1 item per cart item with unique ID
                 List<OrderDetail> detailList = new ArrayList<>();
                 for (int i = 0; i < cartItems.size(); i++) {
                     CartItem item = cartItems.get(i);
                     double price = (prices != null && i < prices.size()) ? prices.get(i) : 0.0;
-                    OrderDetail detail = new OrderDetail(order.getId(), item.getProductId(), item.getSize(), item.getColor(), item.getQuantity(), price);
-                    orderDetailDao.insert(detail);
+
+                    Product p = productDao.getProductByIdDirect(item.getProductId());
+                    String pName = p != null ? p.getName() : "Sản phẩm";
+                    String pImg = p != null ? p.getImage() : "";
+
+                    int detailId = Math.abs(order.getId() * 10000 + (i + 1));
+                    OrderDetail detail = new OrderDetail(order.getId(), item.getProductId(), pName, pImg, item.getSize(), item.getColor(), item.getQuantity(), price);
+                    detail.setId(detailId);
 
                     // Reduce stock & record history
-                    Product p = productDao.getProductByIdDirect(item.getProductId());
                     int oldStock = p != null ? p.getStock() : 0;
                     int newStock = Math.max(0, oldStock - item.getQuantity());
 
@@ -226,11 +240,23 @@ public class OrderRepository {
                     detailList.add(detail);
                 }
 
-                if (!isBuyNow && cartItems != null && !cartItems.isEmpty()) {
-                    cartItemDao.deleteCartItems(cartItems);
-                }
+                // Initial Tracking Item
+                String trackingPushId = "tr_" + System.currentTimeMillis();
+                com.example.shoestore.model.TrackingItem initialTracking = new com.example.shoestore.model.TrackingItem(
+                        trackingPushId,
+                        "cho_xac_nhan",
+                        "Đặt hàng thành công",
+                        order.getOrderDate() > 0 ? order.getOrderDate() : System.currentTimeMillis(),
+                        "Đơn hàng đang chờ cửa hàng xác nhận"
+                );
+                Map<String, com.example.shoestore.model.TrackingItem> initialMap = new HashMap<>();
+                initialMap.put(trackingPushId, initialTracking);
+                order.setTrackingHistory(initialMap);
 
-                String orderIdStr = String.valueOf(order.getId());
+                // Save Order and Details to Room
+                orderDao.insert(order);
+                orderDetailDao.deleteOrderDetailsByOrderId(order.getId());
+                orderDetailDao.insertOrderDetails(detailList);
 
                 // Handler and Timeout for Firebase callbacks
                 android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -239,51 +265,49 @@ public class OrderRepository {
                 };
                 handler.postDelayed(timeoutRunnable, 15000);
 
-                // Write Order to Firebase Realtime Database
-                FirebaseDatabase.getInstance()
-                        .getReference("orders")
-                        .child(orderIdStr)
-                        .setValue(order)
-                        .addOnSuccessListener(aVoid -> {
-                            // Write Order Details to Firebase Realtime Database
-                            FirebaseDatabase.getInstance()
-                                    .getReference("order_details")
-                                    .child(orderIdStr)
-                                    .setValue(detailList)
-                                    .addOnSuccessListener(aVoid1 -> {
-                                        handler.removeCallbacks(timeoutRunnable);
-                                        if (callback != null) callback.onSuccess();
-                                    })
-                                    .addOnFailureListener(e -> {
-                                        handler.removeCallbacks(timeoutRunnable);
-                                        if (callback != null) callback.onError("Lỗi lưu chi tiết đơn hàng: " + e.getMessage());
-                                    });
-                        })
-                        .addOnFailureListener(e -> {
-                            handler.removeCallbacks(timeoutRunnable);
-                            if (callback != null) callback.onError("Lỗi lưu đơn hàng trên Firebase: " + e.getMessage());
-                        });
+                // Atomic Multi-Path Write to Firebase Realtime Database
+                DatabaseReference rootRef = FirebaseDatabase.getInstance().getReference();
+                Map<String, Object> childUpdates = new HashMap<>();
+                childUpdates.put("orders/" + orderIdStr, order);
+                childUpdates.put("order_details/" + orderIdStr, detailList);
 
-                // Write Order to Cloud Firestore using WriteBatch for atomicity
+                rootRef.updateChildren(childUpdates).addOnSuccessListener(aVoid -> {
+                    handler.removeCallbacks(timeoutRunnable);
+
+                    // Clear cart after successful order placement
+                    if (!isBuyNow && order.getUserId() > 0) {
+                        cartItemDao.clearCart(order.getUserId());
+                        FirebaseDatabase.getInstance().getReference("carts").child(String.valueOf(order.getUserId())).removeValue();
+                    }
+
+                    if (notificationRepository != null) {
+                        notificationRepository.sendOrderPlacedNotifications(order);
+                    }
+
+                    if (callback != null) {
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(callback::onSuccess);
+                    }
+                }).addOnFailureListener(e -> {
+                    handler.removeCallbacks(timeoutRunnable);
+                    Log.e(TAG, "Error writing order to Firebase: " + e.getMessage());
+                    if (callback != null) {
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Lỗi lưu đơn hàng: " + e.getMessage()));
+                    }
+                });
+
+                // Write Order to Cloud Firestore
                 try {
                     FirebaseFirestore firestore = FirebaseFirestore.getInstance();
                     com.google.firebase.firestore.WriteBatch batch = firestore.batch();
-                    
                     batch.set(firestore.collection("orders").document(orderIdStr), order);
-                    
                     Map<String, Object> detailsMap = new HashMap<>();
                     detailsMap.put("items", detailList);
                     batch.set(firestore.collection("order_details").document(orderIdStr), detailsMap);
-                    
                     batch.commit().addOnFailureListener(e -> Log.e(TAG, "Lỗi Firestore Batch: " + e.getMessage()));
                 } catch (Exception e) {
                     Log.e(TAG, "Error writing order to Firestore: " + e.getMessage(), e);
                 }
 
-                // Realtime Notification dispatch
-                if (notificationRepository != null) {
-                    notificationRepository.sendOrderPlacedNotifications(order);
-                }
             } catch (Exception e) {
                 Log.e(TAG, "Exception in placeOrder: ", e);
                 if (callback != null) {
@@ -343,24 +367,68 @@ public class OrderRepository {
     }
 
     public void updateOrderStatus(Order order) {
+        updateOrderStatus(order, null, null);
+    }
+
+    public void updateOrderStatus(Order order, String customMessage, String customDescription) {
         executor.execute(() -> {
             orderDao.update(order);
             String orderIdStr = String.valueOf(order.getId());
+            String status = order.getStatus() != null ? order.getStatus() : "Chờ xác nhận";
 
-            // Firebase Realtime Database Updates
-            DatabaseReference orderRef = FirebaseDatabase.getInstance()
-                    .getReference("orders")
-                    .child(orderIdStr);
+            String statusKey = "cho_xac_nhan";
+            String defaultMessage = "Đặt hàng thành công";
+            String defaultDesc = "Đơn hàng đang chờ cửa hàng xác nhận";
 
-            orderRef.child("status").setValue(order.getStatus());
-            if (order.getNote() != null) {
-                orderRef.child("note").setValue(order.getNote());
+            if ("Đang giao".equalsIgnoreCase(status)) {
+                statusKey = "dang_giao";
+                defaultMessage = "Đơn hàng đang được giao đến bạn";
+                defaultDesc = "Shipper đang trên đường giao hàng";
+            } else if ("Đã hoàn thành".equalsIgnoreCase(status) || "Hoàn thành".equalsIgnoreCase(status)) {
+                statusKey = "hoan_thanh";
+                defaultMessage = "Giao hàng thành công";
+                defaultDesc = "Đơn hàng đã được giao thành công";
+            } else if ("Đã hủy".equalsIgnoreCase(status) || "Từ chối".equalsIgnoreCase(status)) {
+                statusKey = "da_huy";
+                defaultMessage = "Đơn hàng đã bị hủy";
+                defaultDesc = order.getCancelReason() != null ? "Lý do: " + order.getCancelReason()
+                        : (order.getNote() != null ? order.getNote() : "Khách hàng / Hệ thống đã hủy đơn");
             }
+
+            String message = (customMessage != null && !customMessage.trim().isEmpty()) ? customMessage : defaultMessage;
+            String description = (customDescription != null && !customDescription.trim().isEmpty()) ? customDescription
+                    : ((order.getNote() != null && !order.getNote().trim().isEmpty()) ? order.getNote() : defaultDesc);
+
+            // Multi-path update in Firebase Realtime Database
+            DatabaseReference rootRef = FirebaseDatabase.getInstance().getReference();
+            DatabaseReference orderRef = rootRef.child("orders").child(orderIdStr);
+            String pushId = orderRef.child("trackingHistory").push().getKey();
+
+            Map<String, Object> childUpdates = new HashMap<>();
+            childUpdates.put("orders/" + orderIdStr + "/status", status);
+            if (order.getNote() != null) {
+                childUpdates.put("orders/" + orderIdStr + "/note", order.getNote());
+            }
+            if (order.getPaymentStatus() != null) {
+                childUpdates.put("orders/" + orderIdStr + "/paymentStatus", order.getPaymentStatus());
+            }
+            if (order.getCancelReason() != null) {
+                childUpdates.put("orders/" + orderIdStr + "/cancelReason", order.getCancelReason());
+            }
+            if (order.getCancelTime() > 0) {
+                childUpdates.put("orders/" + orderIdStr + "/cancelTime", order.getCancelTime());
+            }
+
+            com.example.shoestore.model.TrackingItem trackingItem = new com.example.shoestore.model.TrackingItem(
+                    pushId, statusKey, message, System.currentTimeMillis(), description);
+            childUpdates.put("orders/" + orderIdStr + "/trackingHistory/" + pushId, trackingItem);
+
+            rootRef.updateChildren(childUpdates);
 
             // Cloud Firestore Updates
             try {
                 Map<String, Object> updates = new HashMap<>();
-                updates.put("status", order.getStatus());
+                updates.put("status", status);
                 if (order.getNote() != null) {
                     updates.put("note", order.getNote());
                 }

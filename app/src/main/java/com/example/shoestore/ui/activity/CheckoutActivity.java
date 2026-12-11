@@ -88,6 +88,7 @@ public class CheckoutActivity extends AppCompatActivity {
 
     private String mode = MODE_CART;
     private boolean isBuyNowMode = false;
+    private boolean isPlacingOrder = false;
 
     private List<CartItem> cartItemsList = new ArrayList<>();
     private List<Product> allProductsList = new ArrayList<>();
@@ -623,6 +624,8 @@ public class CheckoutActivity extends AppCompatActivity {
     }
 
     private void placeOrder() {
+        if (isPlacingOrder) return;
+
         if (currentAddress == null || currentFullAddress.trim().isEmpty()) {
             Toast.makeText(this, "Vui lòng thêm địa chỉ giao hàng trước khi đặt hàng!", Toast.LENGTH_SHORT).show();
             if (userAddressList.isEmpty()) {
@@ -652,6 +655,11 @@ public class CheckoutActivity extends AppCompatActivity {
                 return;
             }
         }
+
+        // Lock flag & disable place order button
+        isPlacingOrder = true;
+        binding.btnPlaceOrder.setEnabled(false);
+        binding.btnPlaceOrder.setAlpha(0.5f);
 
         String paymentMethod = binding.rbCod.isChecked() ? "COD" : "Chuyển khoản";
         String shippingMethod = binding.rbShippingStandard.isChecked() ? "Giao tiêu chuẩn" : "Giao nhanh";
@@ -760,11 +768,21 @@ public class CheckoutActivity extends AppCompatActivity {
         }
 
         if (btnCloseDialog != null) {
-            btnCloseDialog.setOnClickListener(v -> qrDialog.dismiss());
+            btnCloseDialog.setOnClickListener(v -> {
+                isPlacingOrder = false;
+                binding.btnPlaceOrder.setEnabled(true);
+                binding.btnPlaceOrder.setAlpha(1.0f);
+                qrDialog.dismiss();
+            });
         }
 
         if (btnCancelQr != null) {
-            btnCancelQr.setOnClickListener(v -> qrDialog.dismiss());
+            btnCancelQr.setOnClickListener(v -> {
+                isPlacingOrder = false;
+                binding.btnPlaceOrder.setEnabled(true);
+                binding.btnPlaceOrder.setAlpha(1.0f);
+                qrDialog.dismiss();
+            });
         }
 
         if (btnConfirmPaidQr != null) {
@@ -779,6 +797,8 @@ public class CheckoutActivity extends AppCompatActivity {
 
     private void executeOrderPlacement(Order order, List<Double> prices) {
         binding.layoutLoadingOverlay.setVisibility(View.VISIBLE);
+        binding.btnPlaceOrder.setEnabled(false);
+        binding.btnPlaceOrder.setAlpha(0.5f);
 
         orderRepository.placeOrder(order, cartItemsList, prices, isBuyNowMode, new OrderRepository.OnOrderCallback() {
             @Override
@@ -807,6 +827,9 @@ public class CheckoutActivity extends AppCompatActivity {
             @Override
             public void onError(String message) {
                 runOnUiThread(() -> {
+                    isPlacingOrder = false;
+                    binding.btnPlaceOrder.setEnabled(true);
+                    binding.btnPlaceOrder.setAlpha(1.0f);
                     binding.layoutLoadingOverlay.setVisibility(View.GONE);
                     Toast.makeText(CheckoutActivity.this, "Lỗi khi đặt hàng: " + message, Toast.LENGTH_LONG).show();
                 });

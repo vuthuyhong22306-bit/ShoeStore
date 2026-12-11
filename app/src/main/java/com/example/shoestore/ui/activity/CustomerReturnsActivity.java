@@ -133,4 +133,17 @@ public class CustomerReturnsActivity extends AppCompatActivity implements OrderA
                 .setNegativeButton("Hủy", null)
                 .show();
     }
+
+    @Override
+    public void onTrackOrderClick(Order order) {
+        if (order == null) return;
+        Intent intent = new Intent(this, OrderTrackingActivity.class);
+        intent.putExtra("ORDER_ID", order.getId());
+        startActivity(intent);
+    }
+
+    @Override
+    public void onReorderClick(Order order, List<com.example.shoestore.model.OrderDetail> details) {
+        onOrderDetailClick(order);
+    }
 }

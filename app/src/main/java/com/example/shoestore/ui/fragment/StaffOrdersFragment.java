@@ -212,30 +212,73 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
 
     @Override
     public void onConfirmOrder(Order order) {
+        if (getContext() == null || order == null) return;
+
+        String currentSt = order.getStatus() != null ? order.getStatus() : "Chờ xác nhận";
         String nextStatus = "Đang giao";
-        if ("Đang xử lý".equalsIgnoreCase(order.getStatus())) {
-            nextStatus = "Đang giao";
-            Toast.makeText(getContext(), "Đã xác nhận nhận tiền chuyển khoản đơn #" + order.getId() + ". Đơn hàng chuyển sang Đang giao!", Toast.LENGTH_SHORT).show();
-        } else if ("Chờ xác nhận".equalsIgnoreCase(order.getStatus())) {
-            nextStatus = "Đang giao";
-            Toast.makeText(getContext(), "Đã xác nhận đơn hàng #" + order.getId() + " sang Đang giao", Toast.LENGTH_SHORT).show();
-        } else if ("Đang giao".equalsIgnoreCase(order.getStatus())) {
+        String message = "Cửa hàng đã xác nhận, đang đóng gói";
+        String defaultDesc = "Nhân viên xác nhận và đóng gói đơn hàng";
+
+        if ("Đang giao".equalsIgnoreCase(currentSt)) {
             nextStatus = "Đã hoàn thành";
-            Toast.makeText(getContext(), "Đã hoàn thành đơn hàng #" + order.getId(), Toast.LENGTH_SHORT).show();
-        } else if ("Yêu cầu trả hàng".equalsIgnoreCase(order.getStatus())) {
+            message = "Giao hàng thành công";
+            defaultDesc = "Đơn hàng đã được giao thành công";
+        } else if ("Yêu cầu trả hàng".equalsIgnoreCase(currentSt)) {
             nextStatus = "Đã hoàn trả";
-            Toast.makeText(getContext(), "Đã chấp nhận trả hàng đơn #" + order.getId(), Toast.LENGTH_SHORT).show();
+            message = "Đã chấp nhận trả hàng";
+            defaultDesc = "Cửa hàng đã chấp nhận yêu cầu trả hàng";
         }
 
-        order.setStatus(nextStatus);
-        orderRepository.updateOrderStatus(order);
+        final String targetStatus = nextStatus;
+        final String trackingMsg = message;
+        final String defaultDescFinal = defaultDesc;
+
+        View dialogView = LayoutInflater.from(getContext()).inflate(R.layout.dialog_return, null);
+        EditText etNote = dialogView.findViewById(R.id.etReason);
+        if (etNote != null) {
+            etNote.setHint("Nhập ghi chú vận chuyển (VD: Shipper đang giao...)...");
+        }
+
+        new AlertDialog.Builder(getContext())
+                .setTitle("Cập nhật đơn hàng #DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId()))
+                .setMessage("Chuyển trạng thái sang: " + targetStatus)
+                .setView(dialogView)
+                .setPositiveButton("Xác nhận", (dialog, which) -> {
+                    String noteInput = etNote != null ? etNote.getText().toString().trim() : "";
+                    order.setStatus(targetStatus);
+                    if (!noteInput.isEmpty()) {
+                        order.setNote(noteInput);
+                    }
+                    orderRepository.updateOrderStatus(order, trackingMsg, noteInput.isEmpty() ? defaultDescFinal : noteInput);
+                    Toast.makeText(getContext(), "Đã cập nhật đơn hàng #" + order.getId() + " sang " + targetStatus, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 
     @Override
     public void onRejectOrder(Order order) {
-        order.setStatus("Đã từ chối");
-        orderRepository.updateOrderStatus(order);
-        Toast.makeText(getContext(), "Đã từ chối đơn hàng #" + order.getId(), Toast.LENGTH_SHORT).show();
+        if (getContext() == null || order == null) return;
+
+        View dialogView = LayoutInflater.from(getContext()).inflate(R.layout.dialog_return, null);
+        EditText etNote = dialogView.findViewById(R.id.etReason);
+        if (etNote != null) {
+            etNote.setHint("Nhập lý do từ chối đơn hàng...");
+        }
+
+        new AlertDialog.Builder(getContext())
+                .setTitle("Từ chối đơn hàng #DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId()))
+                .setView(dialogView)
+                .setPositiveButton("Từ chối đơn", (dialog, which) -> {
+                    String reason = etNote != null ? etNote.getText().toString().trim() : "Cửa hàng từ chối đơn hàng";
+                    order.setStatus("Đã từ chối");
+                    order.setCancelReason(reason);
+                    order.setCancelTime(System.currentTimeMillis());
+                    orderRepository.updateOrderStatus(order, "Đơn hàng đã bị từ chối", "Lý do: " + reason);
+                    Toast.makeText(getContext(), "Đã từ chối đơn hàng #" + order.getId(), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 
     @Override

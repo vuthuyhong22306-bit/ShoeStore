@@ -1,37 +1,64 @@
 package com.example.shoestore.ui.activity;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
 import android.os.Bundle;
+import android.util.Log;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.EditText;
+import android.widget.RatingBar;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+
+import com.example.shoestore.R;
 import com.example.shoestore.databinding.ActivityOrderDetailBinding;
+import com.example.shoestore.model.CartItem;
 import com.example.shoestore.model.Order;
+import com.example.shoestore.model.OrderDetail;
 import com.example.shoestore.model.Review;
+import com.example.shoestore.model.TrackingItem;
+import com.example.shoestore.repository.CartRepository;
 import com.example.shoestore.repository.OrderRepository;
 import com.example.shoestore.repository.ProductRepository;
 import com.example.shoestore.repository.ReviewRepository;
 import com.example.shoestore.ui.adapter.OrderDetailAdapter;
 import com.example.shoestore.utils.SharedPrefManager;
-import androidx.appcompat.app.AlertDialog;
-import android.view.LayoutInflater;
-import android.widget.RatingBar;
-import android.widget.EditText;
+import com.google.firebase.database.DataSnapshot;
+import com.google.firebase.database.DatabaseError;
+import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.database.ValueEventListener;
 
 import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class OrderDetailActivity extends AppCompatActivity {
+    private static final String TAG = "OrderDetailActivity";
     private ActivityOrderDetailBinding binding;
     private OrderRepository orderRepository;
     private ProductRepository productRepository;
     private ReviewRepository reviewRepository;
+    private CartRepository cartRepository;
     private OrderDetailAdapter adapter;
     private Order currentOrder;
+    private List<OrderDetail> currentDetails = new ArrayList<>();
     private int currentUserId;
+
+    private DatabaseReference orderRef;
+    private ValueEventListener firebaseListener;
+    private int orderId = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,29 +67,34 @@ public class OrderDetailActivity extends AppCompatActivity {
         setContentView(binding.getRoot());
 
         if (getSupportActionBar() != null) {
-            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-            getSupportActionBar().setTitle("Chi tiết đơn hàng");
+            getSupportActionBar().hide();
         }
 
-        if (binding.btnBack != null) {
-            binding.btnBack.setOnClickListener(v -> finish());
+        orderId = getIntent().getIntExtra("ORDER_ID", -1);
+        if (orderId <= 0) {
+            finish();
+            return;
         }
 
-        int orderId = getIntent().getIntExtra("ORDER_ID", -1);
         orderRepository = new OrderRepository(getApplication());
         productRepository = new ProductRepository(getApplication());
         reviewRepository = new ReviewRepository(getApplication());
+        cartRepository = new CartRepository(getApplication());
         currentUserId = SharedPrefManager.getInstance(this).getUserId();
-        
+
         adapter = new OrderDetailAdapter(productRepository, this);
+        binding.rvOrderDetails.setLayoutManager(new LinearLayoutManager(this));
         binding.rvOrderDetails.setAdapter(adapter);
 
+        binding.btnBack.setOnClickListener(v -> finish());
+
+        // Observe local Room database for initial render
         orderRepository.getOrderById(orderId).observe(this, order -> {
             if (order != null) {
                 currentOrder = order;
-                displayOrderInfo(order);
-                checkPermissions();
-                
+                displayOrderInfo(order, null);
+                checkPermissionsAndSetupButtons();
+
                 adapter.setOrderInfo(order.getId(), order.getStatus(), currentUserId, reviewRepository, (detail, productName) -> {
                     showReviewDialog(detail, productName, order.getId());
                 });
@@ -71,103 +103,420 @@ public class OrderDetailActivity extends AppCompatActivity {
 
         orderRepository.getOrderDetails(orderId).observe(this, details -> {
             if (details != null) {
+                currentDetails = details;
                 adapter.setDetails(details);
+                updateSubtotalCalculation(details);
             }
         });
 
-        binding.btnUpdateStatus.setOnClickListener(v -> showUpdateStatusDialog());
+        // Copy Order Code to Clipboard
+        binding.btnCopyOrderCode.setOnClickListener(v -> copyOrderCodeToClipboard());
+
+        // Attach Realtime Listener to Firebase Realtime Database
+        setupFirebaseRealtimeListener();
     }
 
-    private void displayOrderInfo(Order order) {
-        SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault());
-        String info = "Mã đơn: #DH" + String.format(Locale.getDefault(), "%04d", order.getId()) + "\n" +
-                     "Ngày đặt: " + sdf.format(new Date(order.getOrderDate())) + "\n" +
-                     "Trạng thái: " + order.getStatus();
-        binding.tvOrderInfo.setText(info);
+    private void setupFirebaseRealtimeListener() {
+        orderRef = FirebaseDatabase.getInstance().getReference("orders").child(String.valueOf(orderId));
+        firebaseListener = new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                if (!snapshot.exists()) return;
 
-        String delivery = "Người nhận: " + order.getReceiverName() + "\n" +
-                          "SĐT: " + order.getPhoneNumber() + "\n" +
-                          "Địa chỉ: " + order.getDeliveryAddress() + "\n" +
-                          "Thanh toán: " + order.getPaymentMethod();
-        binding.tvDeliveryInfo.setText(delivery);
+                Order order = null;
+                try {
+                    order = snapshot.getValue(Order.class);
+                } catch (Exception e) {
+                    Log.e(TAG, "Error parsing order snapshot: " + e.getMessage());
+                }
 
-        DecimalFormat df = new DecimalFormat("#,###");
-        binding.tvTotalAmount.setText(df.format(order.getTotalAmount()).replace(',', '.') + "đ");
+                List<TrackingItem> trackingList = new ArrayList<>();
+                DataSnapshot trackingSnap = snapshot.child("trackingHistory");
+                if (trackingSnap.exists()) {
+                    for (DataSnapshot child : trackingSnap.getChildren()) {
+                        try {
+                            TrackingItem item = child.getValue(TrackingItem.class);
+                            if (item != null) {
+                                trackingList.add(item);
+                            }
+                        } catch (Exception e) {
+                            Log.e(TAG, "Error parsing tracking item: " + e.getMessage());
+                        }
+                    }
+                }
+
+                if (order != null) {
+                    currentOrder = order;
+                    displayOrderInfo(order, trackingList);
+                    checkPermissionsAndSetupButtons();
+                }
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                Log.e(TAG, "Firebase order listener cancelled: " + error.getMessage());
+            }
+        };
+
+        orderRef.addValueEventListener(firebaseListener);
     }
 
-    private void checkPermissions() {
-        String role = SharedPrefManager.getInstance(this).getUserRole();
-        if (("ADMIN".equals(role) || "STAFF".equals(role)) && !"Đã hoàn thành".equals(currentOrder.getStatus())) {
-            binding.btnUpdateStatus.setVisibility(View.VISIBLE);
+    private void displayOrderInfo(Order order, List<TrackingItem> trackingList) {
+        String orderCodeStr = "#DH" + String.format(Locale.getDefault(), "%04d", order.getId());
+        binding.tvOrderCode.setText("Mã đơn: " + orderCodeStr);
+
+        // Customer receiver & delivery info
+        String receiverName = order.getReceiverName() != null ? order.getReceiverName() : "";
+        String phone = order.getPhoneNumber() != null ? order.getPhoneNumber() : "";
+        binding.tvReceiverInfo.setText("Người nhận: " + receiverName + (phone.isEmpty() ? "" : " · " + phone));
+
+        String address = order.getDeliveryAddress() != null ? order.getDeliveryAddress() : "";
+        binding.tvDeliveryAddress.setText("Địa chỉ: " + address);
+
+        // Payment info
+        String paymentMethod = order.getPaymentMethod() != null ? order.getPaymentMethod() : "COD";
+        String payStatus = order.getPaymentStatus();
+        boolean isPaid = "da_thanh_toan".equalsIgnoreCase(payStatus) || "Đã thanh toán".equalsIgnoreCase(payStatus)
+                || ("Chuyển khoản".equalsIgnoreCase(paymentMethod) && !"Chờ xác nhận".equalsIgnoreCase(order.getStatus()));
+
+        String payStatusStr = isPaid ? "Đã thanh toán" : "Chưa thanh toán";
+        binding.tvPaymentInfo.setText("Thanh toán: " + paymentMethod + " · " + payStatusStr);
+
+        // 3-Step Horizontal Timeline logic
+        String status = order.getStatus() != null ? order.getStatus() : "Chờ xác nhận";
+        boolean isCancelled = "Đã hủy".equalsIgnoreCase(status) || "Từ chối".equalsIgnoreCase(status);
+
+        if (isCancelled) {
+            binding.layoutActiveTimeline.setVisibility(View.GONE);
+            binding.layoutCancelledView.setVisibility(View.VISIBLE);
+
+            String reason = order.getCancelReason() != null ? order.getCancelReason()
+                    : (order.getNote() != null ? order.getNote() : "Người dùng đã hủy đơn");
+            binding.tvCancelledReason.setText("Lý do hủy: " + reason);
+
+            long cTime = order.getCancelTime() > 0 ? order.getCancelTime() : order.getOrderDate();
+            if (cTime > 0) {
+                SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault());
+                binding.tvCancelledTime.setText(sdf.format(new Date(cTime)));
+            }
         } else {
-            binding.btnUpdateStatus.setVisibility(View.GONE);
+            binding.layoutActiveTimeline.setVisibility(View.VISIBLE);
+            binding.layoutCancelledView.setVisibility(View.GONE);
+
+            // Extract times from trackingHistory if available
+            long step1Time = order.getOrderDate();
+            long step2Time = 0;
+            long step3Time = 0;
+
+            if (trackingList != null) {
+                for (TrackingItem ti : trackingList) {
+                    if ("cho_xac_nhan".equalsIgnoreCase(ti.getStatus()) && ti.getTime() > 0) {
+                        step1Time = ti.getTime();
+                    } else if ("dang_giao".equalsIgnoreCase(ti.getStatus()) && ti.getTime() > 0) {
+                        step2Time = ti.getTime();
+                    } else if ("hoan_thanh".equalsIgnoreCase(ti.getStatus()) && ti.getTime() > 0) {
+                        step3Time = ti.getTime();
+                    }
+                }
+            }
+
+            SimpleDateFormat sdfStep = new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault());
+            if (step1Time > 0) {
+                binding.tvStep1Time.setText(sdfStep.format(new Date(step1Time)));
+                binding.tvStep1Time.setVisibility(View.VISIBLE);
+            } else {
+                binding.tvStep1Time.setVisibility(View.GONE);
+            }
+
+            if (step2Time > 0) {
+                binding.tvStep2Time.setText(sdfStep.format(new Date(step2Time)));
+                binding.tvStep2Time.setVisibility(View.VISIBLE);
+            } else {
+                binding.tvStep2Time.setVisibility(View.GONE);
+            }
+
+            if (step3Time > 0) {
+                binding.tvStep3Time.setText(sdfStep.format(new Date(step3Time)));
+                binding.tvStep3Time.setVisibility(View.VISIBLE);
+            } else {
+                binding.tvStep3Time.setVisibility(View.GONE);
+            }
+
+            // Update step graphics based on current status
+            if ("Chờ xác nhận".equalsIgnoreCase(status) || "Đang xử lý".equalsIgnoreCase(status)) {
+                // Step 1: Active current
+                binding.ivStep1.setImageResource(R.drawable.ic_tracking_current_red);
+                binding.tvStep1Title.setTextColor(Color.parseColor("#C4111F"));
+                binding.lineConnector1.setBackgroundColor(Color.parseColor("#E0E0E0"));
+
+                // Step 2 & 3: Future
+                binding.ivStep2.setImageResource(R.drawable.ic_tracking_future_grey);
+                binding.tvStep2Title.setTextColor(Color.parseColor("#888888"));
+                binding.lineConnector2.setBackgroundColor(Color.parseColor("#E0E0E0"));
+
+                binding.ivStep3.setImageResource(R.drawable.ic_tracking_future_grey);
+                binding.tvStep3Title.setTextColor(Color.parseColor("#888888"));
+
+            } else if ("Đang giao".equalsIgnoreCase(status)) {
+                // Step 1: Completed
+                binding.ivStep1.setImageResource(R.drawable.ic_tracking_check_red);
+                binding.tvStep1Title.setTextColor(Color.parseColor("#C4111F"));
+                binding.lineConnector1.setBackgroundColor(Color.parseColor("#C4111F"));
+
+                // Step 2: Active current
+                binding.ivStep2.setImageResource(R.drawable.ic_tracking_current_red);
+                binding.tvStep2Title.setTextColor(Color.parseColor("#C4111F"));
+                binding.lineConnector2.setBackgroundColor(Color.parseColor("#E0E0E0"));
+
+                // Step 3: Future
+                binding.ivStep3.setImageResource(R.drawable.ic_tracking_future_grey);
+                binding.tvStep3Title.setTextColor(Color.parseColor("#888888"));
+
+            } else if ("Đã hoàn thành".equalsIgnoreCase(status) || "Hoàn thành".equalsIgnoreCase(status)) {
+                // All steps completed
+                binding.ivStep1.setImageResource(R.drawable.ic_tracking_check_red);
+                binding.tvStep1Title.setTextColor(Color.parseColor("#C4111F"));
+                binding.lineConnector1.setBackgroundColor(Color.parseColor("#C4111F"));
+
+                binding.ivStep2.setImageResource(R.drawable.ic_tracking_check_red);
+                binding.tvStep2Title.setTextColor(Color.parseColor("#C4111F"));
+                binding.lineConnector2.setBackgroundColor(Color.parseColor("#C4111F"));
+
+                binding.ivStep3.setImageResource(R.drawable.ic_tracking_check_red);
+                binding.tvStep3Title.setTextColor(Color.parseColor("#C4111F"));
+            }
+        }
+
+        // Summary Card totals
+        DecimalFormat df = new DecimalFormat("#,###");
+        double shippingFee = order.getShippingFee() > 0 ? order.getShippingFee() : (order.getTotalAmount() >= 500000 ? 0 : 15000);
+        binding.tvShippingFeeAmount.setText(df.format(shippingFee).replace(',', '.') + " ₫");
+
+        String coupon = order.getCouponCode() != null ? order.getCouponCode() : order.getDiscountCode();
+        if (coupon != null && !coupon.trim().isEmpty() && order.getDiscountAmount() > 0) {
+            binding.layoutDiscountRow.setVisibility(View.VISIBLE);
+            binding.tvDiscountTitle.setText("Mã giảm giá (" + coupon + ")");
+            binding.tvDiscountAmount.setText("-" + df.format(order.getDiscountAmount()).replace(',', '.') + " ₫");
+        } else {
+            binding.layoutDiscountRow.setVisibility(View.GONE);
+        }
+
+        binding.tvTotalAmount.setText(df.format(order.getTotalAmount()).replace(',', '.') + " ₫");
+    }
+
+    private void updateSubtotalCalculation(List<OrderDetail> details) {
+        double subtotal = 0;
+        if (details != null) {
+            for (OrderDetail d : details) {
+                subtotal += d.getPrice() * d.getQuantity();
+            }
+        }
+        DecimalFormat df = new DecimalFormat("#,###");
+        binding.tvSubtotalAmount.setText(df.format(subtotal).replace(',', '.') + " ₫");
+    }
+
+    private void checkPermissionsAndSetupButtons() {
+        if (currentOrder == null) return;
+        String role = SharedPrefManager.getInstance(this).getUserRole();
+        String status = currentOrder.getStatus() != null ? currentOrder.getStatus() : "Chờ xác nhận";
+
+        // Staff / Admin Controls
+        if (("ADMIN".equals(role) || "STAFF".equals(role))
+                && !"Đã hoàn thành".equalsIgnoreCase(status) && !"Hoàn thành".equalsIgnoreCase(status) && !"Đã hủy".equalsIgnoreCase(status)) {
+            binding.btnUpdateStatusStaff.setVisibility(View.VISIBLE);
+            binding.btnUpdateStatusStaff.setOnClickListener(v -> showStaffUpdateStatusDialog());
+        } else {
+            binding.btnUpdateStatusStaff.setVisibility(View.GONE);
+        }
+
+        // Hide all bottom action buttons by default
+        binding.btnCancelOrder.setVisibility(View.GONE);
+        binding.btnSupport.setVisibility(View.GONE);
+        binding.btnTrackOrder.setVisibility(View.GONE);
+        binding.btnReorder.setVisibility(View.GONE);
+        binding.btnReview.setVisibility(View.GONE);
+        binding.btnReturn.setVisibility(View.GONE);
+
+        // Configure bottom action buttons depending on status
+        if ("Chờ xác nhận".equalsIgnoreCase(status) || "Đang xử lý".equalsIgnoreCase(status)) {
+            binding.btnCancelOrder.setVisibility(View.VISIBLE);
+            binding.btnCancelOrder.setOnClickListener(v -> showCancelOrderDialog());
+
+        } else if ("Đang giao".equalsIgnoreCase(status)) {
+            binding.btnSupport.setVisibility(View.VISIBLE);
+            binding.btnTrackOrder.setVisibility(View.VISIBLE);
+
+            binding.btnSupport.setOnClickListener(v -> {
+                Intent intent = new Intent(OrderDetailActivity.this, ChatActivity.class);
+                startActivity(intent);
+            });
+
+            binding.btnTrackOrder.setOnClickListener(v -> {
+                Intent intent = new Intent(OrderDetailActivity.this, OrderTrackingActivity.class);
+                intent.putExtra("ORDER_ID", currentOrder.getId());
+                startActivity(intent);
+            });
+
+        } else if ("Đã hoàn thành".equalsIgnoreCase(status) || "Hoàn thành".equalsIgnoreCase(status)) {
+            binding.btnReorder.setVisibility(View.VISIBLE);
+            binding.btnReorder.setOnClickListener(v -> performReorder());
+
+            if (!currentOrder.isReviewed()) {
+                binding.btnReview.setVisibility(View.VISIBLE);
+                binding.btnReview.setOnClickListener(v -> {
+                    if (!currentDetails.isEmpty()) {
+                        OrderDetail firstDetail = currentDetails.get(0);
+                        showReviewDialog(firstDetail, firstDetail.getProductName() != null ? firstDetail.getProductName() : "Sản phẩm", currentOrder.getId());
+                    }
+                });
+            }
+
+            binding.btnReturn.setVisibility(View.VISIBLE);
+            binding.btnReturn.setOnClickListener(v -> showReturnDialog());
+
+        } else if ("Đã hủy".equalsIgnoreCase(status)) {
+            binding.btnReorder.setVisibility(View.VISIBLE);
+            binding.btnReorder.setOnClickListener(v -> performReorder());
         }
     }
 
-    private void showUpdateStatusDialog() {
+    private void copyOrderCodeToClipboard() {
+        if (currentOrder == null) return;
+        String code = "#DH" + String.format(Locale.getDefault(), "%04d", currentOrder.getId());
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipData clip = ClipData.newPlainText("OrderCode", code);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(clip);
+            Toast.makeText(this, "Đã sao chép mã đơn hàng: " + code, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showCancelOrderDialog() {
+        if (currentOrder == null) return;
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_return, null);
+        EditText etReason = dialogView.findViewById(R.id.etReason);
+        if (etReason != null) {
+            etReason.setHint("Nhập lý do hủy đơn hàng (tùy chọn)...");
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Hủy đơn hàng")
+                .setMessage("Bạn có chắc chắn muốn hủy đơn hàng #DH" + String.format(Locale.getDefault(), "%04d", currentOrder.getId()) + "?")
+                .setView(dialogView)
+                .setPositiveButton("Hủy đơn", (dialog, which) -> {
+                    String reason = etReason != null ? etReason.getText().toString().trim() : "";
+                    if (reason.isEmpty()) {
+                        reason = "Người dùng đổi ý không mua nữa";
+                    }
+                    currentOrder.setCancelReason(reason);
+                    currentOrder.setCancelTime(System.currentTimeMillis());
+                    currentOrder.setStatus("Đã hủy");
+
+                    orderRepository.cancelOrder(currentOrder, () -> runOnUiThread(() -> {
+                        Toast.makeText(this, "Đã hủy đơn hàng thành công", Toast.LENGTH_SHORT).show();
+                    }));
+                })
+                .setNegativeButton("Quay lại", null)
+                .show();
+    }
+
+    private void performReorder() {
+        if (currentDetails == null || currentDetails.isEmpty()) {
+            Toast.makeText(this, "Không tìm thấy sản phẩm để mua lại!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        int count = 0;
+        for (OrderDetail detail : currentDetails) {
+            CartItem item = new CartItem(currentUserId, detail.getProductId(), detail.getSize(), detail.getColor(), detail.getQuantity());
+            cartRepository.addToCart(item, 999, null);
+            count++;
+        }
+
+        Toast.makeText(this, "Đã thêm " + count + " sản phẩm vào giỏ hàng!", Toast.LENGTH_SHORT).show();
+        Intent intent = new Intent(this, CustomerMainActivity.class);
+        intent.putExtra("OPEN_CART", true);
+        startActivity(intent);
+    }
+
+    private void showReturnDialog() {
+        if (currentOrder == null) return;
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_return, null);
+        EditText etReason = dialogView.findViewById(R.id.etReason);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Yêu cầu trả hàng / hoàn tiền")
+                .setMessage("Vui lòng nhập lý do muốn trả sản phẩm:")
+                .setView(dialogView)
+                .setPositiveButton("Gửi yêu cầu", (dialog, which) -> {
+                    String reason = etReason != null ? etReason.getText().toString().trim() : "";
+                    String noteText = "Trả hàng: " + (reason.isEmpty() ? "Sản phẩm không vừa/lỗi" : reason);
+                    orderRepository.requestReturnOrder(currentOrder, noteText, () -> runOnUiThread(() -> {
+                        Toast.makeText(this, "Đã gửi yêu cầu trả hàng thành công", Toast.LENGTH_SHORT).show();
+                    }));
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
+    private void showStaffUpdateStatusDialog() {
         if (currentOrder == null) return;
         String status = currentOrder.getStatus() != null ? currentOrder.getStatus() : "Chờ xác nhận";
 
         String nextStatus = "";
-        if ("Đang xử lý".equalsIgnoreCase(status) || "Chờ xác nhận".equalsIgnoreCase(status)) {
+        String actionPrompt = "";
+        if ("Chờ xác nhận".equalsIgnoreCase(status) || "Đang xử lý".equalsIgnoreCase(status)) {
             nextStatus = "Đang giao";
+            actionPrompt = "Xác nhận và chuyển đơn hàng sang trạng thái Đang giao";
         } else if ("Đang giao".equalsIgnoreCase(status)) {
             nextStatus = "Đã hoàn thành";
+            actionPrompt = "Xác nhận đơn hàng đã giao thành công (Đã hoàn thành)";
+        } else {
+            Toast.makeText(this, "Đơn hàng đã ở trạng thái cuối (" + status + ")", Toast.LENGTH_SHORT).show();
+            return;
         }
 
-        final String finalNextStatus = nextStatus;
-        java.util.List<String> options = new java.util.ArrayList<>();
-        if (!finalNextStatus.isEmpty()) {
-            if ("Đang xử lý".equalsIgnoreCase(status)) {
-                options.add("Xác nhận đã nhận tiền (Chuyển sang Đang giao)");
-            } else {
-                options.add("Chuyển sang " + finalNextStatus);
-            }
+        final String targetStatus = nextStatus;
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_return, null);
+        EditText etNote = dialogView.findViewById(R.id.etReason);
+        if (etNote != null) {
+            etNote.setHint("Nhập ghi chú vận chuyển (VD: Cửa hàng đã xác nhận, đang đóng gói)...");
         }
-        options.add("Xem danh mục đơn " + status);
 
-        String[] optionsArray = options.toArray(new String[0]);
         new AlertDialog.Builder(this)
                 .setTitle("Cập nhật đơn hàng #DH" + String.format(Locale.getDefault(), "%04d", currentOrder.getId()))
-                .setItems(optionsArray, (dialog, which) -> {
-                    String selectedOption = optionsArray[which];
-                    if (selectedOption.startsWith("Chuyển sang")) {
-                        currentOrder.setStatus(finalNextStatus);
-                        orderRepository.updateOrderStatus(currentOrder);
-                        Toast.makeText(this, "Đã cập nhật đơn hàng sang " + finalNextStatus, Toast.LENGTH_SHORT).show();
-                    } else if (selectedOption.startsWith("Xem danh mục")) {
-                        android.content.Intent intent = new android.content.Intent(this, ManageOrdersActivity.class);
-                        intent.putExtra("TARGET_STATUS", status);
-                        intent.putExtra("ORDER_ID", currentOrder.getId());
-                        startActivity(intent);
+                .setMessage(actionPrompt)
+                .setView(dialogView)
+                .setPositiveButton("Xác nhận chuyển", (dialog, which) -> {
+                    String noteInput = etNote != null ? etNote.getText().toString().trim() : "";
+                    currentOrder.setStatus(targetStatus);
+                    if (!noteInput.isEmpty()) {
+                        currentOrder.setNote(noteInput);
                     }
+
+                    orderRepository.updateOrderStatus(currentOrder);
+                    Toast.makeText(this, "Đã cập nhật đơn hàng sang " + targetStatus, Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("Đóng", null)
+                .setNegativeButton("Hủy", null)
                 .show();
     }
 
-    @Override
-    public boolean onSupportNavigateUp() {
-        onBackPressed();
-        return true;
-    }
+    private void showReviewDialog(OrderDetail detail, String productName, int orderId) {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_review, null);
+        RatingBar ratingBar = dialogView.findViewById(R.id.ratingBar);
+        EditText etComment = dialogView.findViewById(R.id.etComment);
 
-    private void showReviewDialog(com.example.shoestore.model.OrderDetail detail, String productName, int orderId) {
-        android.view.View dialogView = android.view.LayoutInflater.from(this).inflate(com.example.shoestore.R.layout.dialog_review, null);
-        android.widget.RatingBar ratingBar = dialogView.findViewById(com.example.shoestore.R.id.ratingBar);
-        android.widget.EditText etComment = dialogView.findViewById(com.example.shoestore.R.id.etComment);
-
-        new androidx.appcompat.app.AlertDialog.Builder(this)
+        new AlertDialog.Builder(this)
                 .setTitle("Đánh giá sản phẩm")
                 .setView(dialogView)
                 .setPositiveButton("Gửi", (dialog, which) -> {
-                    float rating = ratingBar.getRating();
-                    String comment = etComment.getText().toString().trim();
+                    float rating = ratingBar != null ? ratingBar.getRating() : 5.0f;
+                    String comment = etComment != null ? etComment.getText().toString().trim() : "";
                     String variantInfo = "Size " + detail.getSize() + " · " + detail.getColor();
 
                     Review review = new Review(
                             detail.getProductId(),
-                            productName,
+                            productName != null ? productName : "Sản phẩm",
                             currentUserId,
                             SharedPrefManager.getInstance(this).getUserName(),
                             rating,
@@ -177,11 +526,24 @@ public class OrderDetailActivity extends AppCompatActivity {
                             false,
                             orderId
                     );
-                    
+
                     reviewRepository.insertReview(review);
-                    android.widget.Toast.makeText(this, "Cảm ơn bạn đã đánh giá!", android.widget.Toast.LENGTH_SHORT).show();
+
+                    currentOrder.setReviewed(true);
+                    currentOrder.setReviewedAt(System.currentTimeMillis());
+                    orderRepository.updateOrder(currentOrder);
+
+                    Toast.makeText(this, "Cảm ơn bạn đã đánh giá sản phẩm!", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Hủy", null)
                 .show();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (orderRef != null && firebaseListener != null) {
+            orderRef.removeEventListener(firebaseListener);
+        }
     }
 }
