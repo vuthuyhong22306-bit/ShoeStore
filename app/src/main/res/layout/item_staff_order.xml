@@ -90,6 +90,34 @@
 
         </LinearLayout>
 
+        <!-- Reject reason input for Pending Return state -->
+        <EditText
+            android:id="@+id/etRejectReason"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_input_rounded"
+            android:hint="@string/reject_reason_hint"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:padding="12dp"
+            android:textColor="#333333"
+            android:textColorHint="#9E9E9E"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <!-- Stock notice text for Accepted Return state -->
+        <TextView
+            android:id="@+id/tvStockNotice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="💡 Tồn kho sẽ được cộng lại tự động"
+            android:textSize="12sp"
+            android:textColor="#2E7D32"
+            android:textStyle="italic"
+            android:layout_marginTop="8dp"
+            android:visibility="gone" />
+
         <!-- Action Buttons Row (Hidden if completed or rejected) -->
         <LinearLayout
             android:id="@+id/layoutActionButtons"

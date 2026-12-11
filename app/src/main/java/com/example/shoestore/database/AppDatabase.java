@@ -37,7 +37,7 @@ import com.example.shoestore.model.User;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-@Database(entities = {User.class, Category.class, Product.class, CartItem.class, Order.class, OrderDetail.class, Address.class, Favorite.class, Review.class, NotificationItem.class, DeletedNotification.class, StockHistory.class}, version = 16, exportSchema = false)
+@Database(entities = {User.class, Category.class, Product.class, CartItem.class, Order.class, OrderDetail.class, Address.class, Favorite.class, Review.class, NotificationItem.class, DeletedNotification.class, StockHistory.class}, version = 18, exportSchema = false)
 @TypeConverters({Converters.class})
 public abstract class AppDatabase extends RoomDatabase {
 

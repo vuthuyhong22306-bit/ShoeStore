@@ -185,7 +185,11 @@ public class ProductRepository {
     }
 
     public void insertProduct(Product product) {
-        executor.execute(() -> productDao.insert(product));
+        executor.execute(() -> {
+            long id = productDao.insert(product);
+            product.setId((int) id);
+            syncProductToFirebase(product);
+        });
     }
 
     public void updateProduct(Product product) {
@@ -202,6 +206,37 @@ public class ProductRepository {
             }
 
             recordStockHistory(product, oldStock, newStock, "Cập nhật tồn kho thủ công", "", "Quản trị viên");
+        });
+    }
+
+    public void updateVariantStock(Product product, java.util.Map<String, Integer> variantStockUpdates, String performedBy) {
+        executor.execute(() -> {
+            if (product == null || variantStockUpdates == null || variantStockUpdates.isEmpty()) return;
+            Product old = productDao.getProductByIdDirect(product.getId());
+            int oldStock = old != null ? old.getStock() : product.getStock();
+
+            java.util.Map<String, Object> firebaseUpdates = new java.util.HashMap<>();
+            for (java.util.Map.Entry<String, Integer> entry : variantStockUpdates.entrySet()) {
+                String variantKey = entry.getKey();
+                int newVariantStock = entry.getValue();
+                product.setStockForVariantKey(variantKey, newVariantStock);
+                firebaseUpdates.put("products/" + product.getId() + "/variants/" + variantKey + "/stock", newVariantStock);
+            }
+
+            int newTotalStock = product.getStock();
+
+            com.google.firebase.database.FirebaseDatabase.getInstance()
+                    .getReference()
+                    .updateChildren(firebaseUpdates);
+
+            productDao.update(product);
+            syncProductToFirebase(product);
+
+            if (notificationRepository != null) {
+                notificationRepository.checkAndSendLowStockNotification(product, oldStock, newTotalStock);
+            }
+
+            recordStockHistory(product, oldStock, newTotalStock, "Cập nhật tồn kho biến thể", "", performedBy != null ? performedBy : "Nhân viên");
         });
     }
 

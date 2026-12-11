@@ -1,24 +1,12 @@
 package com.example.shoestore.ui.activity;
 
 import android.os.Bundle;
-import android.view.LayoutInflater;
-import android.view.ViewGroup;
-import android.widget.EditText;
-import android.widget.Toast;
 
-import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.example.shoestore.databinding.ActivityManageStockBinding;
-import com.example.shoestore.databinding.ItemStockBinding;
-import com.example.shoestore.model.Product;
 import com.example.shoestore.repository.ProductRepository;
-
-import java.util.ArrayList;
-import java.util.List;
+import com.example.shoestore.ui.adapter.StockAdapter;
 
 public class ManageStockActivity extends AppCompatActivity {
     private ActivityManageStockBinding binding;
@@ -37,7 +25,7 @@ public class ManageStockActivity extends AppCompatActivity {
         }
 
         productRepository = new ProductRepository(getApplication());
-        adapter = new StockAdapter();
+        adapter = new StockAdapter(productRepository);
         binding.rvStock.setAdapter(adapter);
 
         productRepository.getAllProducts().observe(this, products -> {
@@ -51,66 +39,5 @@ public class ManageStockActivity extends AppCompatActivity {
     public boolean onSupportNavigateUp() {
         onBackPressed();
         return true;
-    }
-
-    class StockAdapter extends RecyclerView.Adapter<StockAdapter.StockViewHolder> {
-        private List<Product> products = new ArrayList<>();
-
-        public void setProducts(List<Product> products) {
-            this.products = products;
-            notifyDataSetChanged();
-        }
-
-        @NonNull
-        @Override
-        public StockViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            ItemStockBinding binding = ItemStockBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false);
-            return new StockViewHolder(binding);
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull StockViewHolder holder, int position) {
-            holder.bind(products.get(position));
-        }
-
-        @Override
-        public int getItemCount() {
-            return products.size();
-        }
-
-        class StockViewHolder extends RecyclerView.ViewHolder {
-            private ItemStockBinding binding;
-
-            public StockViewHolder(ItemStockBinding binding) {
-                super(binding.getRoot());
-                this.binding = binding;
-            }
-
-            public void bind(Product product) {
-                binding.tvProductName.setText(product.getName());
-                binding.tvStock.setText("Tồn kho: " + product.getStock());
-                Glide.with(binding.ivProduct.getContext()).load(product.getImage()).into(binding.ivProduct);
-
-                binding.btnUpdateStock.setOnClickListener(v -> {
-                    EditText etStock = new EditText(ManageStockActivity.this);
-                    etStock.setText(String.valueOf(product.getStock()));
-                    etStock.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-
-                    new AlertDialog.Builder(ManageStockActivity.this)
-                            .setTitle("Cập nhật tồn kho")
-                            .setView(etStock)
-                            .setPositiveButton("Lưu", (dialog, which) -> {
-                                String input = etStock.getText().toString();
-                                if (!input.isEmpty()) {
-                                    product.setStock(Integer.parseInt(input));
-                                    productRepository.updateProduct(product);
-                                    Toast.makeText(ManageStockActivity.this, "Đã cập nhật", Toast.LENGTH_SHORT).show();
-                                }
-                            })
-                            .setNegativeButton("Hủy", null)
-                            .show();
-                });
-            }
-        }
     }
 }

@@ -32,6 +32,7 @@ public class Order {
     private long reviewedAt;
     private float rating;
     private String reviewComment;
+    private boolean stockRestored;
 
     @Ignore
     private String shippingMethod;
@@ -98,6 +99,60 @@ public class Order {
     public void setRating(float rating) { this.rating = rating; }
     public String getReviewComment() { return reviewComment; }
     public void setReviewComment(String reviewComment) { this.reviewComment = reviewComment; }
+
+    public boolean isStockRestored() { return stockRestored; }
+    public void setStockRestored(boolean stockRestored) { this.stockRestored = stockRestored; }
+
+    public static boolean isReturnPending(String status) {
+        if (status == null) return false;
+        String st = status.trim();
+        return "Yêu cầu trả hàng".equalsIgnoreCase(st)
+                || "Chờ duyệt".equalsIgnoreCase(st)
+                || "Đã chấp nhận".equalsIgnoreCase(st)
+                || "Đã chấp nhận trả".equalsIgnoreCase(st)
+                || "Đã nhận hàng trả".equalsIgnoreCase(st)
+                || "Đã nhận hàng".equalsIgnoreCase(st);
+    }
+
+    public static boolean isLockedStatus(String status) {
+        if (status == null) return false;
+        String s = status.trim();
+        return "Đã hủy".equalsIgnoreCase(s)
+                || "Đã hoàn tiền".equalsIgnoreCase(s)
+                || "Đã hoàn trả".equalsIgnoreCase(s);
+    }
+
+    public static boolean isReturnOrderStatus(String status) {
+        if (status == null) return false;
+        String s = status.trim();
+        return "Yêu cầu trả hàng".equalsIgnoreCase(s)
+                || "Chờ duyệt".equalsIgnoreCase(s)
+                || "Đã chấp nhận".equalsIgnoreCase(s)
+                || "Đã chấp nhận trả".equalsIgnoreCase(s)
+                || "Chấp nhận trả hàng".equalsIgnoreCase(s)
+                || "Chấp nhận".equalsIgnoreCase(s)
+                || "Đã nhận hàng trả".equalsIgnoreCase(s)
+                || "Đã nhận hàng".equalsIgnoreCase(s)
+                || "Đã hoàn tiền".equalsIgnoreCase(s)
+                || "Đã hoàn trả".equalsIgnoreCase(s)
+                || "Đang hoàn".equalsIgnoreCase(s)
+                || "Đã từ chối".equalsIgnoreCase(s)
+                || "Từ chối".equalsIgnoreCase(s)
+                || "Từ chối trả".equalsIgnoreCase(s);
+    }
+
+    public static boolean isFinalStatus(String status) {
+        if (status == null) return false;
+        String s = status.trim();
+        return "Đã hoàn thành".equalsIgnoreCase(s)
+                || "Hoàn thành".equalsIgnoreCase(s)
+                || "Đã hoàn tiền".equalsIgnoreCase(s)
+                || "Đã hoàn trả".equalsIgnoreCase(s)
+                || "Đã hủy".equalsIgnoreCase(s)
+                || "Đã từ chối".equalsIgnoreCase(s)
+                || "Từ chối".equalsIgnoreCase(s)
+                || "Từ chối trả".equalsIgnoreCase(s);
+    }
 
     public String getShippingMethod() { return shippingMethod; }
     public void setShippingMethod(String shippingMethod) { this.shippingMethod = shippingMethod; }

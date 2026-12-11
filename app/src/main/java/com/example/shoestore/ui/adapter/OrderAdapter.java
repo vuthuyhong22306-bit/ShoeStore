@@ -134,6 +134,26 @@ public class OrderAdapter extends RecyclerView.Adapter<OrderAdapter.OrderViewHol
                 binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_badge_completed_green);
                 binding.tvStatusBadge.setTextColor(Color.parseColor("#0B6B3A"));
 
+            } else if ("Đã hoàn tiền".equalsIgnoreCase(status) || "Đã hoàn trả".equalsIgnoreCase(status)) {
+                binding.tvStatusBadge.setText("Đã hoàn tiền");
+                binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_badge_completed_green);
+                binding.tvStatusBadge.setTextColor(Color.parseColor("#0B6B3A"));
+
+            } else if ("Yêu cầu trả hàng".equalsIgnoreCase(status) || "Chờ duyệt".equalsIgnoreCase(status)) {
+                binding.tvStatusBadge.setText("Yêu cầu trả hàng");
+                binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_badge_pending_orange);
+                binding.tvStatusBadge.setTextColor(Color.parseColor("#8A5A00"));
+
+            } else if ("Đã chấp nhận".equalsIgnoreCase(status) || "Đã chấp nhận trả".equalsIgnoreCase(status)) {
+                binding.tvStatusBadge.setText("Đã chấp nhận trả");
+                binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_badge_pending_orange);
+                binding.tvStatusBadge.setTextColor(Color.parseColor("#8A5A00"));
+
+            } else if ("Đã nhận hàng trả".equalsIgnoreCase(status) || "Đã nhận hàng".equalsIgnoreCase(status)) {
+                binding.tvStatusBadge.setText("Đã nhận hàng trả");
+                binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_badge_completed_green);
+                binding.tvStatusBadge.setTextColor(Color.parseColor("#0B6B3A"));
+
             } else { // Đã hủy / Từ chối
                 binding.tvStatusBadge.setText("Đã hủy");
                 binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_badge_cancelled_grey);

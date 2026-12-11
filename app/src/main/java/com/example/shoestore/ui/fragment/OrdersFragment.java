@@ -138,13 +138,14 @@ public class OrdersFragment extends Fragment implements OrderAdapter.OnOrderActi
         binding.chipShipping.setOnClickListener(v -> selectChip("Đang giao", binding.chipShipping));
         binding.chipCompleted.setOnClickListener(v -> selectChip("Đã hoàn thành", binding.chipCompleted));
         binding.chipCancelled.setOnClickListener(v -> selectChip("Đã hủy", binding.chipCancelled));
+        binding.chipReturned.setOnClickListener(v -> selectChip("Trả hàng", binding.chipReturned));
     }
 
     private void selectChip(String status, TextView selectedChip) {
         selectedStatusFilter = status;
 
         TextView[] chips = new TextView[]{
-                binding.chipAll, binding.chipPending, binding.chipShipping, binding.chipCompleted, binding.chipCancelled
+                binding.chipAll, binding.chipPending, binding.chipShipping, binding.chipCompleted, binding.chipCancelled, binding.chipReturned
         };
 
         for (TextView chip : chips) {
@@ -275,12 +276,26 @@ public class OrdersFragment extends Fragment implements OrderAdapter.OnOrderActi
         applyFilterAndSearch();
     }
 
+    private boolean isReturnStatus(String st) {
+        if (st == null) return false;
+        String s = st.trim();
+        return "Đã hoàn tiền".equalsIgnoreCase(s)
+                || "Đã hoàn trả".equalsIgnoreCase(s)
+                || "Yêu cầu trả hàng".equalsIgnoreCase(s)
+                || "Chờ duyệt".equalsIgnoreCase(s)
+                || "Đã chấp nhận".equalsIgnoreCase(s)
+                || "Đã chấp nhận trả".equalsIgnoreCase(s)
+                || "Đã nhận hàng trả".equalsIgnoreCase(s)
+                || "Đã nhận hàng".equalsIgnoreCase(s);
+    }
+
     private void updateChipCounts() {
         int countAll = allUserOrders.size();
         int countPending = 0;
         int countShipping = 0;
         int countCompleted = 0;
         int countCancelled = 0;
+        int countReturned = 0;
 
         for (OrderDisplayItem item : allUserOrders) {
             Order o = item.getOrder();
@@ -295,6 +310,8 @@ public class OrdersFragment extends Fragment implements OrderAdapter.OnOrderActi
                 countCompleted++;
             } else if ("Đã hủy".equalsIgnoreCase(st) || "Từ chối".equalsIgnoreCase(st)) {
                 countCancelled++;
+            } else if (isReturnStatus(st)) {
+                countReturned++;
             }
         }
 
@@ -303,6 +320,7 @@ public class OrdersFragment extends Fragment implements OrderAdapter.OnOrderActi
         binding.chipShipping.setText("Đang giao " + countShipping);
         binding.chipCompleted.setText("Đã hoàn thành " + countCompleted);
         binding.chipCancelled.setText("Đã hủy " + countCancelled);
+        binding.chipReturned.setText("Trả hàng " + countReturned);
     }
 
     private void applyFilterAndSearch() {
@@ -326,6 +344,8 @@ public class OrdersFragment extends Fragment implements OrderAdapter.OnOrderActi
                 matchesStatus = "Đã hoàn thành".equalsIgnoreCase(st) || "Hoàn thành".equalsIgnoreCase(st);
             } else if ("Đã hủy".equals(selectedStatusFilter)) {
                 matchesStatus = "Đã hủy".equalsIgnoreCase(st) || "Từ chối".equalsIgnoreCase(st);
+            } else if ("Trả hàng".equals(selectedStatusFilter)) {
+                matchesStatus = isReturnStatus(st);
             }
 
             // 2. Search Query match (order code or product names)

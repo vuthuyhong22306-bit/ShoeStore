@@ -147,10 +147,10 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
         int returns = 0;
 
         for (Order o : orders) {
-            String st = o.getStatus();
+            String st = o.getStatus() != null ? o.getStatus().trim() : "";
             if ("Chờ xác nhận".equalsIgnoreCase(st) || "Đang xử lý".equalsIgnoreCase(st)) pending++;
             else if ("Đang giao".equalsIgnoreCase(st)) shipping++;
-            else if ("Yêu cầu trả hàng".equalsIgnoreCase(st) || "Từ chối".equalsIgnoreCase(st)) returns++;
+            else if (Order.isReturnPending(st)) returns++;
         }
 
         binding.tvStatPendingCount.setText(String.valueOf(pending));
@@ -175,14 +175,34 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
         });
     }
 
+    private boolean isReturnOrderStatus(String st) {
+        if (st == null) return false;
+        String s = st.trim();
+        return "Yêu cầu trả hàng".equalsIgnoreCase(s) ||
+               "Chờ duyệt".equalsIgnoreCase(s) ||
+               "Đã chấp nhận".equalsIgnoreCase(s) ||
+               "Đã chấp nhận trả".equalsIgnoreCase(s) ||
+               "Đã nhận hàng trả".equalsIgnoreCase(s) ||
+               "Đã nhận hàng".equalsIgnoreCase(s) ||
+               "Đã hoàn tiền".equalsIgnoreCase(s) ||
+               "Đã hoàn trả".equalsIgnoreCase(s) ||
+               "Từ chối".equalsIgnoreCase(s) ||
+               "Đã từ chối".equalsIgnoreCase(s);
+    }
+
     private void applyStatusFilter() {
         List<Order> filtered = new ArrayList<>();
         if ("Tất cả".equals(selectedStatusFilter)) {
             filtered.addAll(allOrdersList);
         } else {
             for (Order o : allOrdersList) {
-                if (selectedStatusFilter.equalsIgnoreCase(o.getStatus()) ||
-                    ("Chờ xác nhận".equalsIgnoreCase(selectedStatusFilter) && "Đang xử lý".equalsIgnoreCase(o.getStatus()))) {
+                String st = o.getStatus() != null ? o.getStatus().trim() : "";
+                if ("Yêu cầu trả hàng".equalsIgnoreCase(selectedStatusFilter)) {
+                    if (isReturnOrderStatus(st)) {
+                        filtered.add(o);
+                    }
+                } else if (selectedStatusFilter.equalsIgnoreCase(st) ||
+                    ("Chờ xác nhận".equalsIgnoreCase(selectedStatusFilter) && "Đang xử lý".equalsIgnoreCase(st))) {
                     filtered.add(o);
                 }
             }
@@ -214,7 +234,31 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
     public void onConfirmOrder(Order order) {
         if (getContext() == null || order == null) return;
 
-        String currentSt = order.getStatus() != null ? order.getStatus() : "Chờ xác nhận";
+        String currentSt = order.getStatus() != null ? order.getStatus().trim() : "Chờ xác nhận";
+
+        if ("Yêu cầu trả hàng".equalsIgnoreCase(currentSt) || "Chờ duyệt".equalsIgnoreCase(currentSt)) {
+            orderRepository.acceptReturnOrder(order, () -> {
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> Toast.makeText(getContext(), "Đã chấp nhận yêu cầu trả hàng!", Toast.LENGTH_SHORT).show());
+                }
+            });
+            return;
+        } else if ("Đã chấp nhận".equalsIgnoreCase(currentSt) || "Đã chấp nhận trả".equalsIgnoreCase(currentSt)) {
+            orderRepository.confirmReceivedReturnGoods(order, () -> {
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> Toast.makeText(getContext(), "Đã xác nhận nhận hàng trả & cộng lại tồn kho!", Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        } else if ("Đã nhận hàng trả".equalsIgnoreCase(currentSt) || "Đã nhận hàng".equalsIgnoreCase(currentSt)) {
+            orderRepository.confirmRefund(order, () -> {
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> Toast.makeText(getContext(), "Đã hoàn tất thủ tục hoàn tiền!", Toast.LENGTH_SHORT).show());
+                }
+            });
+            return;
+        }
+
         String nextStatus = "Đang giao";
         String message = "Cửa hàng đã xác nhận, đang đóng gói";
         String defaultDesc = "Nhân viên xác nhận và đóng gói đơn hàng";
@@ -223,33 +267,18 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
             nextStatus = "Đã hoàn thành";
             message = "Giao hàng thành công";
             defaultDesc = "Đơn hàng đã được giao thành công";
-        } else if ("Yêu cầu trả hàng".equalsIgnoreCase(currentSt)) {
-            nextStatus = "Đã hoàn trả";
-            message = "Đã chấp nhận trả hàng";
-            defaultDesc = "Cửa hàng đã chấp nhận yêu cầu trả hàng";
         }
 
         final String targetStatus = nextStatus;
         final String trackingMsg = message;
         final String defaultDescFinal = defaultDesc;
 
-        View dialogView = LayoutInflater.from(getContext()).inflate(R.layout.dialog_return, null);
-        EditText etNote = dialogView.findViewById(R.id.etReason);
-        if (etNote != null) {
-            etNote.setHint("Nhập ghi chú vận chuyển (VD: Shipper đang giao...)...");
-        }
-
         new AlertDialog.Builder(getContext())
                 .setTitle("Cập nhật đơn hàng #DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId()))
                 .setMessage("Chuyển trạng thái sang: " + targetStatus)
-                .setView(dialogView)
                 .setPositiveButton("Xác nhận", (dialog, which) -> {
-                    String noteInput = etNote != null ? etNote.getText().toString().trim() : "";
                     order.setStatus(targetStatus);
-                    if (!noteInput.isEmpty()) {
-                        order.setNote(noteInput);
-                    }
-                    orderRepository.updateOrderStatus(order, trackingMsg, noteInput.isEmpty() ? defaultDescFinal : noteInput);
+                    orderRepository.updateOrderStatus(order, trackingMsg, defaultDescFinal);
                     Toast.makeText(getContext(), "Đã cập nhật đơn hàng #" + order.getId() + " sang " + targetStatus, Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Hủy", null)
@@ -257,28 +286,29 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
     }
 
     @Override
-    public void onRejectOrder(Order order) {
+    public void onRejectOrder(Order order, String reason) {
         if (getContext() == null || order == null) return;
 
-        View dialogView = LayoutInflater.from(getContext()).inflate(R.layout.dialog_return, null);
-        EditText etNote = dialogView.findViewById(R.id.etReason);
-        if (etNote != null) {
-            etNote.setHint("Nhập lý do từ chối đơn hàng...");
+        String reasonTrimmed = reason != null ? reason.trim() : "";
+        if (reasonTrimmed.isEmpty()) {
+            Toast.makeText(getContext(), "Vui lòng nhập lý do từ chối!", Toast.LENGTH_SHORT).show();
+            return; // KHÔNG gọi Firebase!
         }
 
-        new AlertDialog.Builder(getContext())
-                .setTitle("Từ chối đơn hàng #DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId()))
-                .setView(dialogView)
-                .setPositiveButton("Từ chối đơn", (dialog, which) -> {
-                    String reason = etNote != null ? etNote.getText().toString().trim() : "Cửa hàng từ chối đơn hàng";
-                    order.setStatus("Đã từ chối");
-                    order.setCancelReason(reason);
-                    order.setCancelTime(System.currentTimeMillis());
-                    orderRepository.updateOrderStatus(order, "Đơn hàng đã bị từ chối", "Lý do: " + reason);
-                    Toast.makeText(getContext(), "Đã từ chối đơn hàng #" + order.getId(), Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("Hủy", null)
-                .show();
+        String currentSt = order.getStatus() != null ? order.getStatus().trim() : "";
+        if (isReturnOrderStatus(currentSt)) {
+            orderRepository.rejectReturnOrder(order, reasonTrimmed, () -> {
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> Toast.makeText(getContext(), "Đã từ chối yêu cầu trả hàng!", Toast.LENGTH_SHORT).show());
+                }
+            });
+        } else {
+            order.setStatus("Đã từ chối");
+            order.setCancelReason(reasonTrimmed);
+            order.setCancelTime(System.currentTimeMillis());
+            orderRepository.updateOrderStatus(order, "Đơn hàng đã bị từ chối", "Lý do: " + reasonTrimmed);
+            Toast.makeText(getContext(), "Đã từ chối đơn hàng #" + order.getId(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override
