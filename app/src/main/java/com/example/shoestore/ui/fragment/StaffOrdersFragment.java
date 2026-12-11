@@ -6,6 +6,8 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -19,12 +21,12 @@ import com.example.shoestore.databinding.FragmentStaffOrdersBinding;
 import com.example.shoestore.model.Order;
 import com.example.shoestore.repository.NotificationRepository;
 import com.example.shoestore.repository.OrderRepository;
-import com.example.shoestore.ui.activity.ChatActivity;
+import com.example.shoestore.ui.activity.CustomerMainActivity;
 import com.example.shoestore.ui.activity.NotificationActivity;
 import com.example.shoestore.ui.activity.OrderDetailActivity;
 import com.example.shoestore.ui.activity.StaffChatListActivity;
-import com.example.shoestore.ui.activity.CustomerMainActivity;
 import com.example.shoestore.ui.adapter.StaffOrderAdapter;
+import com.example.shoestore.utils.ImageUtils;
 import com.example.shoestore.utils.SharedPrefManager;
 
 import java.util.ArrayList;
@@ -148,7 +150,7 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
 
         for (Order o : orders) {
             String st = o.getStatus() != null ? o.getStatus().trim() : "";
-            if ("Chờ xác nhận".equalsIgnoreCase(st) || "Đang xử lý".equalsIgnoreCase(st)) pending++;
+            if ("Chờ xác nhận".equalsIgnoreCase(st) || "Đang xử lý".equalsIgnoreCase(st) || o.isPendingBillCheck()) pending++;
             else if ("Đang giao".equalsIgnoreCase(st)) shipping++;
             else if (Order.isReturnPending(st)) returns++;
         }
@@ -160,7 +162,9 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
 
     private void setupFilterChips() {
         binding.chipGroupStatus.setOnCheckedStateChangeListener((group, checkedIds) -> {
-            if (checkedIds.contains(R.id.chipPending)) {
+            if (checkedIds.contains(R.id.chipPendingBill)) {
+                selectedStatusFilter = "Chờ kiểm tra bill";
+            } else if (checkedIds.contains(R.id.chipPending)) {
                 selectedStatusFilter = "Chờ xác nhận";
             } else if (checkedIds.contains(R.id.chipShipping)) {
                 selectedStatusFilter = "Đang giao";
@@ -194,6 +198,12 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
         List<Order> filtered = new ArrayList<>();
         if ("Tất cả".equals(selectedStatusFilter)) {
             filtered.addAll(allOrdersList);
+        } else if ("Chờ kiểm tra bill".equals(selectedStatusFilter)) {
+            for (Order o : allOrdersList) {
+                if (o.isPendingBillCheck()) {
+                    filtered.add(o);
+                }
+            }
         } else {
             for (Order o : allOrdersList) {
                 String st = o.getStatus() != null ? o.getStatus().trim() : "";
@@ -218,9 +228,10 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
             binding.layoutEmptyOrders.setVisibility(View.GONE);
         }
 
-        // Hide "Tồn kho theo Size / Màu" card on 3 specific tabs: "Chờ xác nhận", "Đang giao", "Yêu cầu trả hàng"
+        // Hide "Tồn kho theo Size / Màu" card on specific tabs
         if (binding != null && binding.cardStockSummary != null) {
             if ("Chờ xác nhận".equalsIgnoreCase(selectedStatusFilter) ||
+                "Chờ kiểm tra bill".equalsIgnoreCase(selectedStatusFilter) ||
                 "Đang giao".equalsIgnoreCase(selectedStatusFilter) ||
                 "Yêu cầu trả hàng".equalsIgnoreCase(selectedStatusFilter)) {
                 binding.cardStockSummary.setVisibility(View.GONE);
@@ -231,8 +242,95 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
     }
 
     @Override
+    public void onViewBill(Order order) {
+        if (order == null || order.getBillImageUrl() == null || order.getBillImageUrl().trim().isEmpty()) {
+            Toast.makeText(getContext(), "Không tải được bill", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (getContext() == null) return;
+        android.app.Dialog fullDialog = new android.app.Dialog(getContext(), android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_full_image, null);
+        fullDialog.setContentView(dialogView);
+
+        ImageView ivFullImage = dialogView.findViewById(R.id.ivFullImage);
+        ProgressBar pbFullLoading = dialogView.findViewById(R.id.pbFullLoading);
+        ImageView btnCloseFullImage = dialogView.findViewById(R.id.btnCloseFullImage);
+
+        if (btnCloseFullImage != null) {
+            btnCloseFullImage.setOnClickListener(v -> fullDialog.dismiss());
+        }
+
+        ImageUtils.loadBillImage(getContext(), order.getBillImageUrl(), ivFullImage, pbFullLoading);
+
+        fullDialog.show();
+    }
+
+    @Override
+    public void onConfirmPayment(Order order) {
+        if (getContext() == null || order == null) return;
+
+        String staffName = SharedPrefManager.getInstance(getContext()).getUserName();
+
+        new AlertDialog.Builder(getContext())
+                .setTitle("Xác nhận thanh toán")
+                .setMessage("Xác nhận đã nhận tiền chuyển khoản cho đơn hàng #DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId()) + "?")
+                .setPositiveButton("Xác nhận đã nhận tiền", (dialog, which) -> {
+                    orderRepository.confirmPaymentWithTransaction(order, staffName, new OrderRepository.OnPaymentActionResultListener() {
+                        @Override
+                        public void onSuccess() {
+                            if (getActivity() != null) {
+                                getActivity().runOnUiThread(() ->
+                                        Toast.makeText(getContext(), "Đã xác nhận nhận tiền cho đơn #" + order.getId() + "!", Toast.LENGTH_SHORT).show());
+                            }
+                        }
+
+                        @Override
+                        public void onError(String message) {
+                            if (getActivity() != null) {
+                                getActivity().runOnUiThread(() ->
+                                        Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show());
+                            }
+                        }
+                    });
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
+    @Override
+    public void onRejectBill(Order order, String reason) {
+        if (getContext() == null || order == null) return;
+
+        String staffName = SharedPrefManager.getInstance(getContext()).getUserName();
+
+        orderRepository.rejectBillWithTransaction(order, reason, staffName, new OrderRepository.OnPaymentActionResultListener() {
+            @Override
+            public void onSuccess() {
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() ->
+                            Toast.makeText(getContext(), "Đã từ chối bill cho đơn #" + order.getId() + "!", Toast.LENGTH_SHORT).show());
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() ->
+                            Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show());
+                }
+            }
+        });
+    }
+
+    @Override
     public void onConfirmOrder(Order order) {
         if (getContext() == null || order == null) return;
+
+        if (order.isBankTransferWithBill() && !order.isPaymentConfirmed()) {
+            Toast.makeText(getContext(), "Đơn chuyển khoản chưa được xác nhận thanh toán! Vui lòng kiểm tra và xác nhận bill trước khi đổi trạng thái.", Toast.LENGTH_LONG).show();
+            return;
+        }
 
         String currentSt = order.getStatus() != null ? order.getStatus().trim() : "Chờ xác nhận";
 

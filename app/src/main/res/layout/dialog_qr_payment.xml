@@ -30,6 +30,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_alignParentStart="true"
                     android:layout_centerVertical="true"
                     android:text="Thanh toán qua VietQR"
                     android:textColor="#111111"
@@ -86,8 +87,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:layout_gravity="center"
-                        android:scaleType="fitCenter"
-                        android:contentDescription="VietQR Code" />
+                        android:contentDescription="VietQR Code"
+                        android:scaleType="fitCenter" />
                 </FrameLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -95,17 +96,17 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
                 android:background="#F8F9FA"
                 android:orientation="vertical"
-                android:padding="14dp"
-                android:layout_marginBottom="16dp">
+                android:padding="14dp">
 
                 <!-- Bank Name -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="8dp">
+                    android:layout_marginBottom="8dp"
+                    android:orientation="horizontal">
 
                     <TextView
                         android:layout_width="120dp"
@@ -129,8 +130,8 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="8dp">
+                    android:layout_marginBottom="8dp"
+                    android:orientation="horizontal">
 
                     <TextView
                         android:layout_width="120dp"
@@ -154,8 +155,8 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="8dp">
+                    android:layout_marginBottom="8dp"
+                    android:orientation="horizontal">
 
                     <TextView
                         android:layout_width="120dp"
@@ -179,8 +180,8 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="8dp">
+                    android:layout_marginBottom="8dp"
+                    android:orientation="horizontal">
 
                     <TextView
                         android:layout_width="120dp"
@@ -194,10 +195,10 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        tools:text="150.000đ"
                         android:textColor="#E5192C"
                         android:textSize="15sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        tools:text="150.000đ" />
                 </LinearLayout>
 
                 <!-- Transfer Content -->
@@ -218,13 +219,180 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        tools:text="Thanh toan don 12345678"
                         android:textColor="#0284C7"
                         android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        tools:text="Thanh toan don 12345678" />
                 </LinearLayout>
 
             </LinearLayout>
+
+            <!-- Bill Upload Section Header -->
+            <RelativeLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentStart="true"
+                    android:layout_centerVertical="true"
+                    android:text="Ảnh bill chuyển khoản"
+                    android:textColor="#111111"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentEnd="true"
+                    android:layout_centerVertical="true"
+                    android:text="Bắt buộc"
+                    android:textColor="#E5192C"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </RelativeLayout>
+
+            <!-- State A: Upload Box (Unselected Photo) -->
+            <LinearLayout
+                android:id="@+id/layoutUploadBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/bg_dashed_border"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingTop="18dp"
+                android:paddingBottom="18dp"
+                android:visibility="visible">
+
+                <ImageView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:contentDescription="Upload Icon"
+                    android:src="@drawable/ic_upload_arrow" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Tải ảnh bill chuyển khoản"
+                    android:textColor="#E5192C"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="JPG, PNG · tối đa 5MB"
+                    android:textColor="#888888"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- State B: Selected Photo Preview Card -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardSelectedBill"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="#F8F9FA"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
+                app:strokeColor="#E0E0E0"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
+
+                    <!-- Image Preview Thumbnail -->
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/ivBillPreview"
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
+                        android:contentDescription="Bill Preview"
+                        android:scaleType="centerCrop"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.MaterialComponents.SmallComponent" />
+
+                    <!-- Text Info & Actions -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvBillFileName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="middle"
+                            android:singleLine="true"
+                            android:text="bill_chuyen_khoan.jpg"
+                            android:textColor="#111111"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvBillFileSizeStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:layout_marginBottom="6dp"
+                            android:text="182 KB · Đã sẵn sàng gửi"
+                            android:textColor="#16A34A"
+                            android:textSize="11sp" />
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnChangeBill"
+                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:layout_marginEnd="6dp"
+                                android:minWidth="0dp"
+                                android:paddingStart="10dp"
+                                android:paddingTop="0dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="0dp"
+                                android:text="Đổi ảnh"
+                                android:textColor="#444444"
+                                android:textSize="11sp"
+                                app:cornerRadius="6dp"
+                                app:strokeColor="#CCCCCC" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRemoveBill"
+                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:minWidth="0dp"
+                                android:paddingStart="10dp"
+                                android:paddingTop="0dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="0dp"
+                                android:text="Xóa"
+                                android:textColor="#DC2626"
+                                android:textSize="11sp"
+                                app:cornerRadius="6dp"
+                                app:strokeColor="#FCA5A5" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
             <!-- Buttons Action Row -->
             <LinearLayout
@@ -237,8 +405,8 @@
                     style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                     android:layout_width="0dp"
                     android:layout_height="48dp"
-                    android:layout_weight="1"
                     android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
                     android:text="Hủy"
                     android:textColor="#666666"
                     android:textSize="14sp"
@@ -250,13 +418,20 @@
                     android:id="@+id/btnConfirmPaidQr"
                     android:layout_width="0dp"
                     android:layout_height="48dp"
-                    android:layout_weight="1.5"
                     android:layout_marginStart="8dp"
+                    android:layout_weight="2"
+                    android:alpha="0.5"
                     android:backgroundTint="#E5192C"
+                    android:enabled="false"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
                     android:text="Gửi xác nhận thanh toán"
                     android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:textStyle="bold"
+                    app:autoSizeMaxTextSize="13sp"
+                    app:autoSizeMinTextSize="10sp"
+                    app:autoSizeTextType="uniform"
                     app:cornerRadius="12dp" />
             </LinearLayout>
 

@@ -290,6 +290,13 @@
                     app:chipBackgroundColor="#E5192C" />
 
                 <com.google.android.material.chip.Chip
+                    android:id="@+id/chipPendingBill"
+                    style="@style/Widget.ShoeStore.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Chờ kiểm tra bill" />
+
+                <com.google.android.material.chip.Chip
                     android:id="@+id/chipPending"
                     style="@style/Widget.ShoeStore.Chip"
                     android:layout_width="wrap_content"

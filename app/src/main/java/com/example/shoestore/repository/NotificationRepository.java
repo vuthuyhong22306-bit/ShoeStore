@@ -549,6 +549,67 @@ public class NotificationRepository {
         sendNotification(staffNotif);
     }
 
+    public void sendPaymentConfirmedNotification(Order order) {
+        if (order == null) return;
+        int ownerUserId = order.getUserId();
+        if (ownerUserId <= 0) {
+            try {
+                Order dbOrder = AppDatabase.getDatabase(context).orderDao().getOrderByIdDirect(order.getId());
+                if (dbOrder != null && dbOrder.getUserId() > 0) {
+                    ownerUserId = dbOrder.getUserId();
+                }
+            } catch (Exception ignored) {}
+        }
+        String orderCode = "#DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId());
+        long now = System.currentTimeMillis();
+
+        if (ownerUserId > 0) {
+            NotificationItem customerNotif = new NotificationItem(
+                    "notif_cust_pay_confirm_" + order.getId() + "_" + now,
+                    "Xác nhận thanh toán thành công",
+                    "Cửa hàng đã xác nhận nhận đủ tiền chuyển khoản cho đơn hàng " + orderCode + ". Đơn hàng sẽ được giao đến bạn sớm!",
+                    order.getId(),
+                    "CUSTOMER",
+                    String.valueOf(ownerUserId),
+                    now,
+                    false,
+                    "PAYMENT_CONFIRMED"
+            );
+            sendNotification(customerNotif);
+        }
+    }
+
+    public void sendBillRejectedNotification(Order order, String reason) {
+        if (order == null) return;
+        int ownerUserId = order.getUserId();
+        if (ownerUserId <= 0) {
+            try {
+                Order dbOrder = AppDatabase.getDatabase(context).orderDao().getOrderByIdDirect(order.getId());
+                if (dbOrder != null && dbOrder.getUserId() > 0) {
+                    ownerUserId = dbOrder.getUserId();
+                }
+            } catch (Exception ignored) {}
+        }
+        String orderCode = "#DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId());
+        long now = System.currentTimeMillis();
+        String reasonStr = (reason != null && !reason.trim().isEmpty()) ? reason.trim() : "Bill không hợp lệ";
+
+        if (ownerUserId > 0) {
+            NotificationItem customerNotif = new NotificationItem(
+                    "notif_cust_bill_reject_" + order.getId() + "_" + now,
+                    "Bill thanh toán bị từ chối",
+                    "Ảnh bill cho đơn hàng " + orderCode + " bị từ chối với lý do: " + reasonStr + ". Vui lòng vào Chi tiết đơn hàng để tải lại bill!",
+                    order.getId(),
+                    "CUSTOMER",
+                    String.valueOf(ownerUserId),
+                    now,
+                    false,
+                    "BILL_REJECTED"
+            );
+            sendNotification(customerNotif);
+        }
+    }
+
     public void markAsRead(String id, String userId) {
         if (id == null) return;
         readNotificationIds.add(id);

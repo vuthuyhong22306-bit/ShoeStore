@@ -34,6 +34,12 @@ public class Order {
     private String reviewComment;
     private boolean stockRestored;
 
+    private String billImageUrl;
+    private long billUploadedAt;
+    private String confirmedBy;
+    private long paymentConfirmedAt;
+    private String rejectReason;
+
     @Ignore
     private String shippingMethod;
     @Ignore
@@ -69,6 +75,56 @@ public class Order {
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
     public String getPaymentStatus() { return paymentStatus; }
     public void setPaymentStatus(String paymentStatus) { this.paymentStatus = paymentStatus; }
+
+    public String getBillImageUrl() { return billImageUrl; }
+    public void setBillImageUrl(String billImageUrl) { this.billImageUrl = billImageUrl; }
+    public long getBillUploadedAt() { return billUploadedAt; }
+    public void setBillUploadedAt(long billUploadedAt) { this.billUploadedAt = billUploadedAt; }
+
+    public String getConfirmedBy() { return confirmedBy; }
+    public void setConfirmedBy(String confirmedBy) { this.confirmedBy = confirmedBy; }
+    public long getPaymentConfirmedAt() { return paymentConfirmedAt; }
+    public void setPaymentConfirmedAt(long paymentConfirmedAt) { this.paymentConfirmedAt = paymentConfirmedAt; }
+    public String getRejectReason() { return rejectReason; }
+    public void setRejectReason(String rejectReason) { this.rejectReason = rejectReason; }
+
+    @com.google.firebase.database.Exclude
+    @Ignore
+    public boolean isBankTransferWithBill() {
+        if (paymentMethod == null) return false;
+        String pm = paymentMethod.trim();
+        boolean isBank = "Chuyển khoản".equalsIgnoreCase(pm) || "bank_transfer".equalsIgnoreCase(pm);
+        return isBank && billImageUrl != null && !billImageUrl.trim().isEmpty();
+    }
+
+    @com.google.firebase.database.Exclude
+    @Ignore
+    public boolean isPendingBillCheck() {
+        if (!isBankTransferWithBill()) return false;
+        if (isFinalStatus(status)) return false;
+        if (paymentStatus == null || paymentStatus.trim().isEmpty()) return true;
+        String ps = paymentStatus.trim();
+        return "Chờ kiểm tra bill".equalsIgnoreCase(ps) || "Chờ xác nhận thanh toán".equalsIgnoreCase(ps);
+    }
+
+    @com.google.firebase.database.Exclude
+    @Ignore
+    public boolean isBillRejected() {
+        if (!isBankTransferWithBill()) return false;
+        if (paymentStatus == null) return false;
+        String ps = paymentStatus.trim();
+        return "Bill bị từ chối".equalsIgnoreCase(ps) || "Từ chối bill".equalsIgnoreCase(ps);
+    }
+
+    @com.google.firebase.database.Exclude
+    @Ignore
+    public boolean isPaymentConfirmed() {
+        if (!isBankTransferWithBill()) return true;
+        if (isFinalStatus(status)) return true;
+        if (paymentStatus == null) return false;
+        String ps = paymentStatus.trim();
+        return "Đã thanh toán".equalsIgnoreCase(ps) || "da_thanh_toan".equalsIgnoreCase(ps);
+    }
     public double getTotalAmount() { return totalAmount; }
     public void setTotalAmount(double totalAmount) { this.totalAmount = totalAmount; }
     public long getOrderDate() { return orderDate; }
@@ -154,11 +210,14 @@ public class Order {
                 || "Từ chối trả".equalsIgnoreCase(s);
     }
 
+    @com.google.firebase.database.Exclude
     public String getShippingMethod() { return shippingMethod; }
     public void setShippingMethod(String shippingMethod) { this.shippingMethod = shippingMethod; }
+    @com.google.firebase.database.Exclude
     public double getSubtotal() { return subtotal; }
     public void setSubtotal(double subtotal) { this.subtotal = subtotal; }
 
+    @com.google.firebase.database.Exclude
     public Map<String, TrackingItem> getTrackingHistory() { return trackingHistory; }
     public void setTrackingHistory(Map<String, TrackingItem> trackingHistory) { this.trackingHistory = trackingHistory; }
 }
