@@ -26,4 +26,7 @@ public interface OrderDetailDao {
 
     @Query("SELECT * FROM order_details WHERE orderId = :orderId")
     List<OrderDetail> getOrderDetailsList(int orderId);
+
+    @Query("DELETE FROM order_details WHERE orderId = :orderId")
+    void deleteOrderDetailsByOrderId(int orderId);
 }

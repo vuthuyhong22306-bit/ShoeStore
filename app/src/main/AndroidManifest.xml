@@ -46,6 +46,7 @@
         <activity android:name=".ui.activity.ProductDetailActivity" />
         <activity android:name=".ui.activity.CheckoutActivity" />
         <activity android:name=".ui.activity.OrderDetailActivity" />
+        <activity android:name=".ui.activity.OrderTrackingActivity" />
         <activity android:name=".ui.activity.ManageProductsActivity" />
         <activity android:name=".ui.activity.AddEditProductActivity" />
         <activity android:name=".ui.activity.ManageCategoriesActivity" />

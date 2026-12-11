@@ -37,7 +37,7 @@ import com.example.shoestore.model.User;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-@Database(entities = {User.class, Category.class, Product.class, CartItem.class, Order.class, OrderDetail.class, Address.class, Favorite.class, Review.class, NotificationItem.class, DeletedNotification.class, StockHistory.class}, version = 15, exportSchema = false)
+@Database(entities = {User.class, Category.class, Product.class, CartItem.class, Order.class, OrderDetail.class, Address.class, Favorite.class, Review.class, NotificationItem.class, DeletedNotification.class, StockHistory.class}, version = 16, exportSchema = false)
 @TypeConverters({Converters.class})
 public abstract class AppDatabase extends RoomDatabase {
 
@@ -96,9 +96,9 @@ public abstract class AppDatabase extends RoomDatabase {
 
                 // Products matching prompt screenshot
                 long p1Id = productDao.insert(new Product("Sneaker Runner 01", "Giày chạy bộ cao cấp.", 1290000, "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=800&q=80", (int)nikeId, 10, sizes, colors));
-                long p2Id = productDao.insert(new Product("Sneaker Street 02", "Phong cách đường phố trẻ trung.", 1590000, "https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2?auto=format&fit=crop&w=800&q=80", (int)nikeId, 2, sizes, colors)); // stock = 2
+                long p2Id = productDao.insert(new Product("Sneaker Street 02", "Phong cách đường phố trẻ trung.", 1590000, "https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=800&q=80", (int)nikeId, 2, sizes, colors)); // stock = 2
                 long p3Id = productDao.insert(new Product("Sneaker Classic 04", "Thiết kế cổ điển tinh tế.", 990000, "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=80", (int)adidasId, 15, sizes, colors));
-                productDao.insert(new Product("Nike Air Jordan 1", "Giày bóng rổ biểu tượng.", 4500000, "https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2?auto=format&fit=crop&w=800&q=80", (int)nikeId, 50, sizes, colors));
+                productDao.insert(new Product("Nike Air Jordan 1", "Giày bóng rổ biểu tượng.", 4500000, "https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=800&q=80", (int)nikeId, 50, sizes, colors));
                 productDao.insert(new Product("Adidas UltraBoost", "Êm ái vượt trội với công nghệ Boost.", 3800000, "https://images.unsplash.com/photo-1582588678413-dbf45f4823e9?auto=format&fit=crop&w=800&q=80", (int)adidasId, 40, sizes, colors));
 
                 // Cart Items matching Screen 2 in prompt screenshot

@@ -140,30 +140,13 @@ public class ManageOrdersActivity extends AppCompatActivity {
     private void showUpdateStatusDialog(Order order) {
         String current = order.getStatus() != null ? order.getStatus() : "Chờ xác nhận";
 
-        if ("Đang xử lý".equalsIgnoreCase(current)) {
-            String[] options = {"Đã nhận tiền (Chuyển sang Đang giao)", "Hủy đơn"};
+        if ("Đang xử lý".equalsIgnoreCase(current) || "Chờ xác nhận".equalsIgnoreCase(current)) {
+            String[] options = {"Đã xác nhận & Chuyển sang Đang giao", "Hủy đơn"};
             new AlertDialog.Builder(this)
-                    .setTitle("Cập nhật đơn hàng #DH" + String.format("%04d", order.getId()))
+                    .setTitle("Cập nhật đơn hàng #DH" + String.format(Locale.getDefault(), "%04d", order.getId()))
                     .setItems(options, (dialog, which) -> {
                         if (which == 0) {
-                            order.setStatus("Đang giao");
-                            orderRepository.updateOrderStatus(order);
-                            Toast.makeText(this, "Đã xác nhận nhận tiền chuyển khoản đơn #DH" + order.getId() + " sang Đang giao", Toast.LENGTH_SHORT).show();
-                        } else {
-                            showCancelOrderReasonDialog(order);
-                        }
-                    })
-                    .setNegativeButton("Hủy", null)
-                    .show();
-        } else if ("Chờ xác nhận".equalsIgnoreCase(current)) {
-            String[] options = {"Đang giao", "Hủy đơn"};
-            new AlertDialog.Builder(this)
-                    .setTitle("Cập nhật đơn hàng #DH" + String.format("%04d", order.getId()))
-                    .setItems(options, (dialog, which) -> {
-                        if (which == 0) {
-                            order.setStatus("Đang giao");
-                            orderRepository.updateOrderStatus(order);
-                            Toast.makeText(this, "Đã cập nhật đơn hàng sang Đang giao", Toast.LENGTH_SHORT).show();
+                            showNoteAndConfirmStatusDialog(order, "Đang giao", "Cửa hàng đã xác nhận, đang đóng gói", "Nhân viên xác nhận và đóng gói đơn hàng");
                         } else {
                             showCancelOrderReasonDialog(order);
                         }
@@ -171,17 +154,41 @@ public class ManageOrdersActivity extends AppCompatActivity {
                     .setNegativeButton("Hủy", null)
                     .show();
         } else if ("Đang giao".equalsIgnoreCase(current)) {
+            String[] options = {"Xác nhận Hoàn thành giao hàng", "Quay lại"};
             new AlertDialog.Builder(this)
-                    .setTitle("Xác nhận hoàn thành đơn hàng")
-                    .setMessage("Xác nhận đơn hàng #DH" + String.format("%04d", order.getId()) + " đã giao thành công?")
-                    .setPositiveButton("Xác nhận", (dialog, which) -> {
-                        order.setStatus("Đã hoàn thành");
-                        orderRepository.updateOrderStatus(order);
-                        Toast.makeText(this, "Đã cập nhật đơn hàng thành Đã hoàn thành", Toast.LENGTH_SHORT).show();
+                    .setTitle("Cập nhật đơn hàng #DH" + String.format(Locale.getDefault(), "%04d", order.getId()))
+                    .setItems(options, (dialog, which) -> {
+                        if (which == 0) {
+                            showNoteAndConfirmStatusDialog(order, "Đã hoàn thành", "Giao hàng thành công", "Đơn hàng đã được giao thành công");
+                        }
                     })
-                    .setNegativeButton("Quay lại", null)
+                    .setNegativeButton("Hủy", null)
                     .show();
         }
+    }
+
+    private void showNoteAndConfirmStatusDialog(Order order, String nextStatus, String trackingMsg, String defaultDesc) {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_return, null);
+        EditText etNote = dialogView.findViewById(R.id.etReason);
+        if (etNote != null) {
+            etNote.setHint("Nhập ghi chú / mô tả vận chuyển (tùy chọn)...");
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Chuyển sang " + nextStatus)
+                .setView(dialogView)
+                .setPositiveButton("Xác nhận", (dialog, which) -> {
+                    String noteInput = etNote != null ? etNote.getText().toString().trim() : "";
+                    order.setStatus(nextStatus);
+                    if (!noteInput.isEmpty()) {
+                        order.setNote(noteInput);
+                    }
+                    orderRepository.updateOrderStatus(order, trackingMsg, noteInput.isEmpty() ? defaultDesc : noteInput);
+                    Toast.makeText(this, "Đã cập nhật đơn hàng #DH" + order.getId() + " sang " + nextStatus, Toast.LENGTH_SHORT).show();
+                    filterAndDisplayOrders();
+                })
+                .setNegativeButton("Quay lại", null)
+                .show();
     }
 
     private void showCancelOrderReasonDialog(Order order) {

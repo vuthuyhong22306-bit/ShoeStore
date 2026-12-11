@@ -1,24 +1,31 @@
 package com.example.shoestore.ui.adapter;
 
+import android.content.Context;
+import android.content.Intent;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.view.ViewGroup;
+
 import androidx.annotation.NonNull;
 import androidx.lifecycle.LifecycleOwner;
 import androidx.recyclerview.widget.RecyclerView;
+
 import com.bumptech.glide.Glide;
+import com.example.shoestore.R;
 import com.example.shoestore.databinding.ItemOrderDetailBinding;
 import com.example.shoestore.model.OrderDetail;
 import com.example.shoestore.repository.ProductRepository;
-import java.text.NumberFormat;
+import com.example.shoestore.ui.activity.ProductDetailActivity;
+
+import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 public class OrderDetailAdapter extends RecyclerView.Adapter<OrderDetailAdapter.OrderDetailViewHolder> {
     private List<OrderDetail> details = new ArrayList<>();
-    private ProductRepository productRepository;
+    private final ProductRepository productRepository;
     private com.example.shoestore.repository.ReviewRepository reviewRepository;
-    private LifecycleOwner lifecycleOwner;
+    private final LifecycleOwner lifecycleOwner;
     private String orderStatus;
     private int orderId;
     private int currentUserId;
@@ -43,7 +50,10 @@ public class OrderDetailAdapter extends RecyclerView.Adapter<OrderDetailAdapter.
     }
 
     public void setDetails(List<OrderDetail> details) {
-        this.details = details;
+        this.details.clear();
+        if (details != null) {
+            this.details.addAll(details);
+        }
         notifyDataSetChanged();
     }
 
@@ -65,7 +75,7 @@ public class OrderDetailAdapter extends RecyclerView.Adapter<OrderDetailAdapter.
     }
 
     class OrderDetailViewHolder extends RecyclerView.ViewHolder {
-        private ItemOrderDetailBinding binding;
+        private final ItemOrderDetailBinding binding;
 
         public OrderDetailViewHolder(ItemOrderDetailBinding binding) {
             super(binding.getRoot());
@@ -73,51 +83,96 @@ public class OrderDetailAdapter extends RecyclerView.Adapter<OrderDetailAdapter.
         }
 
         public void bind(OrderDetail detail) {
-            NumberFormat formatter = NumberFormat.getCurrencyInstance(new Locale("vi", "VN"));
-            
-            productRepository.getProductById(detail.getProductId()).observe(lifecycleOwner, product -> {
-                if (product != null) {
-                    binding.tvProductName.setText(product.getName());
-                    String imageUrl = product.getImage();
-                    if (imageUrl == null || imageUrl.trim().isEmpty()) {
-                        imageUrl = "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=800&q=80";
-                    }
+            DecimalFormat df = new DecimalFormat("#,###");
 
-                    Glide.with(binding.ivProduct.getContext())
-                            .load(imageUrl)
-                            .placeholder(android.R.drawable.ic_menu_gallery)
-                            .error(android.R.drawable.ic_menu_report_image)
-                            .centerCrop()
-                            .into(binding.ivProduct);
-                            
-                    if (("Hoàn thành".equalsIgnoreCase(orderStatus) || "Đã giao".equalsIgnoreCase(orderStatus) || "Giao hàng thành công".equalsIgnoreCase(orderStatus)) && reviewRepository != null) {
-                        binding.btnReview.setVisibility(android.view.View.VISIBLE);
-                        reviewRepository.getReviewForOrderItem(currentUserId, detail.getProductId(), orderId).observe(lifecycleOwner, review -> {
-                            if (review != null) {
-                                binding.btnReview.setText("Xem đánh giá");
-                                binding.btnReview.setOnClickListener(null); // Or open review detail
-                                binding.btnReview.setEnabled(false); // simple way to prevent re-review
-                                binding.btnReview.setAlpha(0.5f);
-                            } else {
-                                binding.btnReview.setText("Đánh giá");
-                                binding.btnReview.setEnabled(true);
-                                binding.btnReview.setAlpha(1.0f);
-                                binding.btnReview.setOnClickListener(v -> {
-                                    if (reviewClickListener != null) {
-                                        reviewClickListener.onReviewClick(detail, product.getName());
-                                    }
-                                });
+            // Set size | color variant
+            String sizeStr = detail.getSize() != null ? detail.getSize() : "";
+            String colorStr = detail.getColor() != null ? detail.getColor() : "";
+            binding.tvVariant.setText("Size: " + sizeStr + " | Màu: " + colorStr);
+
+            // Format price & quantity
+            String priceFormatted = df.format(detail.getPrice()).replace(',', '.') + " ₫";
+            binding.tvPriceQuantity.setText(priceFormatted + " x " + detail.getQuantity());
+
+            // Format subtotal
+            double subtotal = detail.getPrice() * detail.getQuantity();
+            binding.tvSubtotal.setText(df.format(subtotal).replace(',', '.') + " ₫");
+
+            // Product name & image binding with snapshot fallback
+            String storedName = detail.getProductName();
+            String storedImg = detail.getProductImage();
+
+            if (storedName != null && !storedName.trim().isEmpty()) {
+                binding.tvProductName.setText(storedName);
+            }
+
+            if (storedImg != null && !storedImg.trim().isEmpty()) {
+                Glide.with(binding.ivProduct.getContext())
+                        .load(storedImg)
+                        .placeholder(R.drawable.ic_shoe_default)
+                        .error(R.drawable.ic_shoe_default)
+                        .centerCrop()
+                        .into(binding.ivProduct);
+            } else {
+                Glide.with(binding.ivProduct.getContext())
+                        .load(R.drawable.ic_shoe_default)
+                        .into(binding.ivProduct);
+            }
+
+            // Also observe Product database as fallback / update if original product exists
+            if (detail.getProductId() > 0) {
+                productRepository.getProductById(detail.getProductId()).observe(lifecycleOwner, product -> {
+                    if (product != null) {
+                        if (storedName == null || storedName.trim().isEmpty()) {
+                            binding.tvProductName.setText(product.getName());
+                        }
+                        if (storedImg == null || storedImg.trim().isEmpty()) {
+                            String imgUrl = product.getImage();
+                            if (imgUrl != null && !imgUrl.trim().isEmpty()) {
+                                Glide.with(binding.ivProduct.getContext())
+                                        .load(imgUrl)
+                                        .placeholder(R.drawable.ic_shoe_default)
+                                        .error(R.drawable.ic_shoe_default)
+                                        .centerCrop()
+                                        .into(binding.ivProduct);
                             }
-                        });
-                    } else {
-                        binding.btnReview.setVisibility(android.view.View.GONE);
+                        }
+
+                        // Check Review status if order is completed
+                        if (("Hoàn thành".equalsIgnoreCase(orderStatus) || "Đã hoàn thành".equalsIgnoreCase(orderStatus) || "Đã giao".equalsIgnoreCase(orderStatus)) && reviewRepository != null) {
+                            binding.btnReview.setVisibility(View.VISIBLE);
+                            reviewRepository.getReviewForOrderItem(currentUserId, detail.getProductId(), orderId).observe(lifecycleOwner, review -> {
+                                if (review != null) {
+                                    binding.btnReview.setText("Xem đánh giá");
+                                    binding.btnReview.setEnabled(false);
+                                    binding.btnReview.setAlpha(0.5f);
+                                } else {
+                                    binding.btnReview.setText("Đánh giá");
+                                    binding.btnReview.setEnabled(true);
+                                    binding.btnReview.setAlpha(1.0f);
+                                    binding.btnReview.setOnClickListener(v -> {
+                                        if (reviewClickListener != null) {
+                                            reviewClickListener.onReviewClick(detail, product.getName());
+                                        }
+                                    });
+                                }
+                            });
+                        } else {
+                            binding.btnReview.setVisibility(View.GONE);
+                        }
                     }
+                });
+            }
+
+            // Item click opens ProductDetailActivity
+            binding.getRoot().setOnClickListener(v -> {
+                if (detail.getProductId() > 0) {
+                    Context context = binding.getRoot().getContext();
+                    Intent intent = new Intent(context, ProductDetailActivity.class);
+                    intent.putExtra("PRODUCT_ID", detail.getProductId());
+                    context.startActivity(intent);
                 }
             });
-
-            binding.tvVariant.setText("Size: " + detail.getSize() + " | Màu: " + detail.getColor());
-            binding.tvPriceQuantity.setText(formatter.format(detail.getPrice()) + " x " + detail.getQuantity());
-            binding.tvSubtotal.setText(formatter.format(detail.getPrice() * detail.getQuantity()));
         }
     }
 }
