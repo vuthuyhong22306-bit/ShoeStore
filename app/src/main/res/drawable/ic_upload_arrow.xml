@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <!-- Circle Background -->
+    <path
+        android:fillColor="#FEE2E2"
+        android:pathData="M20,0 C31.046,0 40,8.954 40,20 C40,31.046 31.046,40 20,40 C8.954,40 0,31.046 0,20 C0,8.954 8.954,0 20,0 Z" />
+    <!-- Up Arrow Icon -->
+    <path
+        android:fillColor="#E5192C"
+        android:pathData="M20,11 L27,18 L24.59,20.41 L21.71,17.53 L21.71,28 L18.29,28 L18.29,17.53 L15.41,20.41 L13,18 Z" />
+</vector>

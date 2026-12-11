@@ -460,6 +460,12 @@ public class OrderRepository {
 
             String status = order.getStatus() != null ? order.getStatus() : "Chờ xác nhận";
 
+            if ("Đã hoàn thành".equalsIgnoreCase(status) || "Hoàn thành".equalsIgnoreCase(status)) {
+                if (!"Bill bị từ chối".equalsIgnoreCase(order.getPaymentStatus())) {
+                    order.setPaymentStatus("Đã thanh toán");
+                }
+            }
+
             if (isReturnApprovedStatus(status) && !order.isStockRestored()) {
                 restoreStockForReturnOrder(order);
             }
@@ -504,6 +510,21 @@ public class OrderRepository {
             if (order.getPaymentStatus() != null) {
                 childUpdates.put("orders/" + orderIdStr + "/paymentStatus", order.getPaymentStatus());
             }
+            if (order.getBillImageUrl() != null) {
+                childUpdates.put("orders/" + orderIdStr + "/billImageUrl", order.getBillImageUrl());
+            }
+            if (order.getBillUploadedAt() > 0) {
+                childUpdates.put("orders/" + orderIdStr + "/billUploadedAt", order.getBillUploadedAt());
+            }
+            if (order.getConfirmedBy() != null) {
+                childUpdates.put("orders/" + orderIdStr + "/confirmedBy", order.getConfirmedBy());
+            }
+            if (order.getPaymentConfirmedAt() > 0) {
+                childUpdates.put("orders/" + orderIdStr + "/paymentConfirmedAt", order.getPaymentConfirmedAt());
+            }
+            if (order.getRejectReason() != null) {
+                childUpdates.put("orders/" + orderIdStr + "/rejectReason", order.getRejectReason());
+            }
             if (order.getCancelReason() != null) {
                 childUpdates.put("orders/" + orderIdStr + "/cancelReason", order.getCancelReason());
             }
@@ -536,6 +557,117 @@ public class OrderRepository {
             // Realtime Notification dispatch for status update
             if (notificationRepository != null) {
                 notificationRepository.sendOrderStatusNotification(order);
+            }
+        });
+    }
+
+    public interface OnPaymentActionResultListener {
+        void onSuccess();
+        void onError(String message);
+    }
+
+    public void confirmPaymentWithTransaction(Order order, String staffId, OnPaymentActionResultListener listener) {
+        if (order == null || order.getId() <= 0) {
+            if (listener != null) listener.onError("Đơn hàng không hợp lệ");
+            return;
+        }
+
+        String orderIdStr = String.valueOf(order.getId());
+        DatabaseReference paymentStatusRef = FirebaseDatabase.getInstance()
+                .getReference("orders")
+                .child(orderIdStr)
+                .child("paymentStatus");
+
+        paymentStatusRef.runTransaction(new com.google.firebase.database.Transaction.Handler() {
+            @NonNull
+            @Override
+            public com.google.firebase.database.Transaction.Result doTransaction(@NonNull com.google.firebase.database.MutableData currentData) {
+                String currentPayStatus = currentData.getValue(String.class);
+                if ("Đã thanh toán".equalsIgnoreCase(currentPayStatus) || "da_thanh_toan".equalsIgnoreCase(currentPayStatus)) {
+                    return com.google.firebase.database.Transaction.abort();
+                }
+                currentData.setValue("Đã thanh toán");
+                return com.google.firebase.database.Transaction.success(currentData);
+            }
+
+            @Override
+            public void onComplete(@Nullable DatabaseError error, boolean committed, @Nullable DataSnapshot currentSnapshot) {
+                if (error != null || !committed) {
+                    if (listener != null) {
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                                listener.onError("Đơn hàng này đã được nhân viên khác xử lý trước đó!"));
+                    }
+                    return;
+                }
+
+                order.setPaymentStatus("Đã thanh toán");
+                order.setConfirmedBy(staffId != null ? staffId : "STAFF");
+                order.setPaymentConfirmedAt(System.currentTimeMillis());
+
+                if ("Chờ xác nhận".equalsIgnoreCase(order.getStatus()) || "Đang xử lý".equalsIgnoreCase(order.getStatus())) {
+                    order.setStatus("Đang giao");
+                }
+
+                updateOrderStatus(order, "Xác nhận thanh toán", "Đã xác nhận tiền chuyển khoản thành công");
+
+                if (notificationRepository != null) {
+                    notificationRepository.sendPaymentConfirmedNotification(order);
+                }
+
+                if (listener != null) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(listener::onSuccess);
+                }
+            }
+        });
+    }
+
+    public void rejectBillWithTransaction(Order order, String reason, String staffId, OnPaymentActionResultListener listener) {
+        if (order == null || order.getId() <= 0) {
+            if (listener != null) listener.onError("Đơn hàng không hợp lệ");
+            return;
+        }
+
+        String orderIdStr = String.valueOf(order.getId());
+        DatabaseReference paymentStatusRef = FirebaseDatabase.getInstance()
+                .getReference("orders")
+                .child(orderIdStr)
+                .child("paymentStatus");
+
+        paymentStatusRef.runTransaction(new com.google.firebase.database.Transaction.Handler() {
+            @NonNull
+            @Override
+            public com.google.firebase.database.Transaction.Result doTransaction(@NonNull com.google.firebase.database.MutableData currentData) {
+                String currentPayStatus = currentData.getValue(String.class);
+                if ("Đã thanh toán".equalsIgnoreCase(currentPayStatus) || "da_thanh_toan".equalsIgnoreCase(currentPayStatus)) {
+                    return com.google.firebase.database.Transaction.abort();
+                }
+                currentData.setValue("Bill bị từ chối");
+                return com.google.firebase.database.Transaction.success(currentData);
+            }
+
+            @Override
+            public void onComplete(@Nullable DatabaseError error, boolean committed, @Nullable DataSnapshot currentSnapshot) {
+                if (error != null || !committed) {
+                    if (listener != null) {
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                                listener.onError("Đơn hàng này đã được nhân viên khác xử lý trước đó!"));
+                    }
+                    return;
+                }
+
+                order.setPaymentStatus("Bill bị từ chối");
+                order.setRejectReason(reason);
+                order.setCancelReason("Từ chối bill: " + reason);
+
+                updateOrderStatus(order, "Từ chối bill", "Bill thanh toán bị từ chối. Lý do: " + reason);
+
+                if (notificationRepository != null) {
+                    notificationRepository.sendBillRejectedNotification(order, reason);
+                }
+
+                if (listener != null) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(listener::onSuccess);
+                }
             }
         });
     }

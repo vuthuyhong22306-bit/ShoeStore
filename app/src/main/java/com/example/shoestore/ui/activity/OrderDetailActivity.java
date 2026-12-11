@@ -5,14 +5,20 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.RatingBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -30,6 +36,7 @@ import com.example.shoestore.repository.OrderRepository;
 import com.example.shoestore.repository.ProductRepository;
 import com.example.shoestore.repository.ReviewRepository;
 import com.example.shoestore.ui.adapter.OrderDetailAdapter;
+import com.example.shoestore.utils.ImageUtils;
 import com.example.shoestore.utils.SharedPrefManager;
 import com.google.firebase.database.DataSnapshot;
 import com.google.firebase.database.DatabaseError;
@@ -60,6 +67,8 @@ public class OrderDetailActivity extends AppCompatActivity {
     private ValueEventListener firebaseListener;
     private int orderId = -1;
 
+    private ActivityResultLauncher<String> reuploadBillPickerLauncher;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -75,6 +84,15 @@ public class OrderDetailActivity extends AppCompatActivity {
             finish();
             return;
         }
+
+        reuploadBillPickerLauncher = registerForActivityResult(
+                new ActivityResultContracts.GetContent(),
+                uri -> {
+                    if (uri != null) {
+                        handleReuploadBill(uri);
+                    }
+                }
+        );
 
         orderRepository = new OrderRepository(getApplication());
         productRepository = new ProductRepository(getApplication());
@@ -184,16 +202,19 @@ public class OrderDetailActivity extends AppCompatActivity {
 
         if ("Đã hủy".equalsIgnoreCase(status) || "Từ chối".equalsIgnoreCase(status)) {
             payStatusStr = "Đã hủy";
+        } else if ("Đã hoàn thành".equalsIgnoreCase(status) || "Hoàn thành".equalsIgnoreCase(status)
+                || "da_thanh_toan".equalsIgnoreCase(payStatus) || "Đã thanh toán".equalsIgnoreCase(payStatus)) {
+            payStatusStr = "Đã thanh toán";
         } else if ("Chuyển khoản".equalsIgnoreCase(paymentMethod)) {
-            if ("Chờ xác nhận".equalsIgnoreCase(status) || "Đang xử lý".equalsIgnoreCase(status)) {
-                payStatusStr = "Chờ xác nhận";
+            if (payStatus != null && !payStatus.trim().isEmpty()) {
+                payStatusStr = payStatus;
+            } else if ("Chờ xác nhận".equalsIgnoreCase(status) || "Đang xử lý".equalsIgnoreCase(status)) {
+                payStatusStr = "Chờ xác nhận thanh toán";
             } else {
                 payStatusStr = "Đã thanh toán";
             }
         } else { // COD
-            if ("Đã hoàn thành".equalsIgnoreCase(status) || "Hoàn thành".equalsIgnoreCase(status)
-                    || "Đã nhận hàng trả".equalsIgnoreCase(status) || "Đã hoàn tiền".equalsIgnoreCase(status)
-                    || "da_thanh_toan".equalsIgnoreCase(payStatus) || "Đã thanh toán".equalsIgnoreCase(payStatus)) {
+            if ("Đã nhận hàng trả".equalsIgnoreCase(status) || "Đã hoàn tiền".equalsIgnoreCase(status)) {
                 payStatusStr = "Đã thanh toán";
             } else {
                 payStatusStr = "Chưa thanh toán";
@@ -201,6 +222,75 @@ public class OrderDetailActivity extends AppCompatActivity {
         }
 
         binding.tvPaymentInfo.setText("Thanh toán: " + paymentMethod + " · " + payStatusStr);
+
+        // Bill Image Section Display
+        if ("Chuyển khoản".equalsIgnoreCase(paymentMethod)
+                && order.getBillImageUrl() != null
+                && !order.getBillImageUrl().trim().isEmpty()) {
+
+            binding.cardPaymentBill.setVisibility(View.VISIBLE);
+
+            ImageUtils.loadBillImage(
+                    this,
+                    order.getBillImageUrl(),
+                    binding.ivBillImage,
+                    binding.pbBillLoading
+            );
+
+            binding.ivBillImage.setOnClickListener(v -> showFullImageDialog(order.getBillImageUrl()));
+
+            if (order.getBillUploadedAt() > 0) {
+                SimpleDateFormat sdfBill = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault());
+                binding.tvBillUploadTime.setText("Tải lên lúc: " + sdfBill.format(new Date(order.getBillUploadedAt())));
+                binding.tvBillUploadTime.setVisibility(View.VISIBLE);
+            } else {
+                binding.tvBillUploadTime.setVisibility(View.GONE);
+            }
+
+            DecimalFormat dfBill = new DecimalFormat("#,###");
+            binding.tvBillExpectedAmount.setText(dfBill.format(order.getTotalAmount()).replace(',', '.') + " ₫");
+            binding.tvBillExpectedContent.setText("Thanh toan don " + order.getId());
+
+            String role = SharedPrefManager.getInstance(this).getUserRole();
+            boolean isStaffOrAdmin = "ADMIN".equalsIgnoreCase(role) || "STAFF".equalsIgnoreCase(role);
+
+            String billStatus = order.getPaymentStatus();
+            if ("Đã hoàn thành".equalsIgnoreCase(status) || "Hoàn thành".equalsIgnoreCase(status)
+                    || "Đã thanh toán".equalsIgnoreCase(billStatus) || "da_thanh_toan".equalsIgnoreCase(billStatus)) {
+                binding.tvBillStatusBadge.setText("Đã thanh toán");
+                binding.tvBillStatusBadge.setBackgroundResource(R.drawable.bg_badge_completed_green);
+                binding.tvBillStatusBadge.setTextColor(0xFF2E7D32);
+                binding.tvBillRejectionReason.setVisibility(View.GONE);
+                binding.btnReuploadBill.setVisibility(View.GONE);
+            } else if ("Bill bị từ chối".equalsIgnoreCase(billStatus) || "Từ chối bill".equalsIgnoreCase(billStatus)) {
+                binding.tvBillStatusBadge.setText("Bill bị từ chối");
+                binding.tvBillStatusBadge.setBackgroundResource(R.drawable.bg_badge_red_solid);
+                binding.tvBillStatusBadge.setTextColor(0xFFFFFFFF);
+
+                String reason = order.getRejectReason() != null ? order.getRejectReason() : (order.getCancelReason() != null ? order.getCancelReason() : order.getNote());
+                if (reason != null && reason.startsWith("Từ chối bill: ")) {
+                    reason = reason.substring("Từ chối bill: ".length());
+                }
+                binding.tvBillRejectionReason.setText("Lý do từ chối: " + (reason != null && !reason.trim().isEmpty() ? reason : "Bill không hợp lệ, vui lòng tải lại"));
+                binding.tvBillRejectionReason.setVisibility(View.VISIBLE);
+
+                if (!isStaffOrAdmin) {
+                    binding.btnReuploadBill.setVisibility(View.VISIBLE);
+                    binding.btnReuploadBill.setOnClickListener(v -> reuploadBillPickerLauncher.launch("image/*"));
+                } else {
+                    binding.btnReuploadBill.setVisibility(View.GONE);
+                }
+            } else {
+                binding.tvBillStatusBadge.setText("Chờ kiểm tra bill");
+                binding.tvBillStatusBadge.setBackgroundResource(R.drawable.bg_badge_pending_orange);
+                binding.tvBillStatusBadge.setTextColor(0xFFE65100);
+                binding.tvBillRejectionReason.setVisibility(View.GONE);
+                binding.btnReuploadBill.setVisibility(View.GONE);
+            }
+        } else {
+            binding.cardPaymentBill.setVisibility(View.GONE);
+        }
+
         boolean isReturnOrCancelled = "Đã hoàn tiền".equalsIgnoreCase(status)
                 || "Đã hoàn trả".equalsIgnoreCase(status)
                 || "Yêu cầu trả hàng".equalsIgnoreCase(status)
@@ -396,12 +486,104 @@ public class OrderDetailActivity extends AppCompatActivity {
         String status = currentOrder.getStatus() != null ? currentOrder.getStatus() : "Chờ xác nhận";
         boolean isStaffOrAdmin = "ADMIN".equalsIgnoreCase(role) || "STAFF".equalsIgnoreCase(role);
 
-        // Staff / Admin Controls
+        // Staff / Admin General Order Status Update Button
         if (isStaffOrAdmin && !Order.isFinalStatus(status)) {
             binding.btnUpdateStatusStaff.setVisibility(View.VISIBLE);
             binding.btnUpdateStatusStaff.setOnClickListener(v -> showStaffUpdateStatusDialog());
         } else {
             binding.btnUpdateStatusStaff.setVisibility(View.GONE);
+        }
+
+        boolean isAlreadyPaid = currentOrder.isPaymentConfirmed();
+
+        // Staff / Admin Bill Action Buttons for Bank Transfer Orders
+        if (isStaffOrAdmin && currentOrder.isBankTransferWithBill()
+                && !Order.isFinalStatus(status) && !isAlreadyPaid) {
+
+            binding.layoutStaffBillActions.setVisibility(View.VISIBLE);
+
+            binding.btnConfirmBillPaid.setOnClickListener(v -> {
+                String staffName = SharedPrefManager.getInstance(OrderDetailActivity.this).getUserName();
+                binding.btnConfirmBillPaid.setEnabled(false);
+                binding.btnRejectBill.setEnabled(false);
+
+                new AlertDialog.Builder(OrderDetailActivity.this)
+                        .setTitle("Xác nhận thanh toán")
+                        .setMessage("Xác nhận đã nhận tiền chuyển khoản cho đơn hàng #DH" + String.format(Locale.getDefault(), "%04d", currentOrder.getId()) + "?")
+                        .setPositiveButton("Xác nhận đã nhận tiền", (dialog, which) -> {
+                            orderRepository.confirmPaymentWithTransaction(currentOrder, staffName, new OrderRepository.OnPaymentActionResultListener() {
+                                @Override
+                                public void onSuccess() {
+                                    runOnUiThread(() -> {
+                                        binding.btnConfirmBillPaid.setEnabled(true);
+                                        binding.btnRejectBill.setEnabled(true);
+                                        Toast.makeText(OrderDetailActivity.this, "Đã xác nhận thanh toán thành công!", Toast.LENGTH_SHORT).show();
+                                    });
+                                }
+
+                                @Override
+                                public void onError(String message) {
+                                    runOnUiThread(() -> {
+                                        binding.btnConfirmBillPaid.setEnabled(true);
+                                        binding.btnRejectBill.setEnabled(true);
+                                        Toast.makeText(OrderDetailActivity.this, message, Toast.LENGTH_LONG).show();
+                                    });
+                                }
+                            });
+                        })
+                        .setNegativeButton("Hủy", (dialog, which) -> {
+                            binding.btnConfirmBillPaid.setEnabled(true);
+                            binding.btnRejectBill.setEnabled(true);
+                        })
+                        .show();
+            });
+
+            binding.btnRejectBill.setOnClickListener(v -> {
+                View dialogView = LayoutInflater.from(OrderDetailActivity.this).inflate(R.layout.dialog_return, null);
+                EditText etReason = dialogView.findViewById(R.id.etReason);
+                if (etReason != null) {
+                    etReason.setHint("Nhập lý do từ chối bill thanh toán (bắt buộc)...");
+                }
+
+                new AlertDialog.Builder(OrderDetailActivity.this)
+                        .setTitle("Từ chối bill thanh toán")
+                        .setMessage("Vui lòng nhập lý do từ chối bill chuyển khoản:")
+                        .setView(dialogView)
+                        .setPositiveButton("Từ chối bill", (dialog, which) -> {
+                            String reason = etReason != null ? etReason.getText().toString().trim() : "";
+                            if (reason.isEmpty()) {
+                                Toast.makeText(OrderDetailActivity.this, "Vui lòng nhập lý do từ chối bill!", Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            String staffName = SharedPrefManager.getInstance(OrderDetailActivity.this).getUserName();
+                            binding.btnConfirmBillPaid.setEnabled(false);
+                            binding.btnRejectBill.setEnabled(false);
+
+                            orderRepository.rejectBillWithTransaction(currentOrder, reason, staffName, new OrderRepository.OnPaymentActionResultListener() {
+                                @Override
+                                public void onSuccess() {
+                                    runOnUiThread(() -> {
+                                        binding.btnConfirmBillPaid.setEnabled(true);
+                                        binding.btnRejectBill.setEnabled(true);
+                                        Toast.makeText(OrderDetailActivity.this, "Đã từ chối bill thanh toán!", Toast.LENGTH_SHORT).show();
+                                    });
+                                }
+
+                                @Override
+                                public void onError(String message) {
+                                    runOnUiThread(() -> {
+                                        binding.btnConfirmBillPaid.setEnabled(true);
+                                        binding.btnRejectBill.setEnabled(true);
+                                        Toast.makeText(OrderDetailActivity.this, message, Toast.LENGTH_LONG).show();
+                                    });
+                                }
+                            });
+                        })
+                        .setNegativeButton("Hủy", null)
+                        .show();
+            });
+        } else {
+            binding.layoutStaffBillActions.setVisibility(View.GONE);
         }
 
         // Hide all bottom action buttons by default
@@ -464,6 +646,66 @@ public class OrderDetailActivity extends AppCompatActivity {
                 || (binding.btnReturn.getVisibility() == View.VISIBLE);
 
         binding.layoutBottomBar.setVisibility(hasAnyBottomButton ? View.VISIBLE : View.GONE);
+    }
+
+    private void showFullImageDialog(String billUrl) {
+        if (billUrl == null || billUrl.trim().isEmpty()) return;
+
+        android.app.Dialog fullDialog = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_full_image, null);
+        fullDialog.setContentView(dialogView);
+
+        ImageView ivFullImage = dialogView.findViewById(R.id.ivFullImage);
+        ProgressBar pbFullLoading = dialogView.findViewById(R.id.pbFullLoading);
+        ImageView btnCloseFullImage = dialogView.findViewById(R.id.btnCloseFullImage);
+
+        if (btnCloseFullImage != null) {
+            btnCloseFullImage.setOnClickListener(v -> fullDialog.dismiss());
+        }
+
+        ImageUtils.loadBillImage(this, billUrl, ivFullImage, pbFullLoading);
+
+        fullDialog.show();
+    }
+
+    private void handleReuploadBill(Uri uri) {
+        if (currentOrder == null) return;
+
+        try {
+            byte[] bytes = ImageUtils.compressAndScaleImage(this, uri, 1280, 80);
+            if (bytes == null || bytes.length == 0) {
+                Toast.makeText(this, "Không thể đọc ảnh, vui lòng chọn lại!", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            if (binding.pbBillLoading != null) binding.pbBillLoading.setVisibility(View.VISIBLE);
+
+            ImageUtils.uploadPaymentBill(this, currentOrder.getId(), bytes, new ImageUtils.OnBillUploadCallback() {
+                @Override
+                public void onSuccess(String newBillUrl) {
+                    runOnUiThread(() -> {
+                        if (binding.pbBillLoading != null) binding.pbBillLoading.setVisibility(View.GONE);
+                        currentOrder.setBillImageUrl(newBillUrl);
+                        currentOrder.setBillUploadedAt(System.currentTimeMillis());
+                        currentOrder.setPaymentStatus("Chờ kiểm tra bill");
+                        currentOrder.setRejectReason(null);
+                        currentOrder.setCancelReason(null);
+                        orderRepository.updateOrderStatus(currentOrder, "Tải lại bill", "Khách hàng đã tải lại bill chuyển khoản mới");
+                        Toast.makeText(OrderDetailActivity.this, "Đã gửi lại bill thanh toán thành công!", Toast.LENGTH_SHORT).show();
+                    });
+                }
+
+                @Override
+                public void onError(String errorMessage) {
+                    runOnUiThread(() -> {
+                        if (binding.pbBillLoading != null) binding.pbBillLoading.setVisibility(View.GONE);
+                        Toast.makeText(OrderDetailActivity.this, "Lỗi tải bill: " + errorMessage, Toast.LENGTH_LONG).show();
+                    });
+                }
+            });
+        } catch (Exception e) {
+            Toast.makeText(this, "Lỗi xử lý ảnh: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void copyOrderCodeToClipboard() {
@@ -547,6 +789,12 @@ public class OrderDetailActivity extends AppCompatActivity {
 
     private void showStaffUpdateStatusDialog() {
         if (currentOrder == null) return;
+
+        if (currentOrder.isBankTransferWithBill() && !currentOrder.isPaymentConfirmed()) {
+            Toast.makeText(this, "Đơn chuyển khoản chưa được xác nhận thanh toán! Vui lòng kiểm tra và xác nhận bill trước khi chuyển đơn sang Đang giao.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
         String status = currentOrder.getStatus() != null ? currentOrder.getStatus() : "Chờ xác nhận";
 
         if (Order.isFinalStatus(status)) {

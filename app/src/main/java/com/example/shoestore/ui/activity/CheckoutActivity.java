@@ -1,6 +1,7 @@
 package com.example.shoestore.ui.activity;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.EditText;
@@ -102,6 +103,14 @@ public class CheckoutActivity extends AppCompatActivity {
     private Coupon appliedCoupon = null;
     private List<Coupon> availableCoupons = new ArrayList<>();
 
+    private ActivityResultLauncher<String> billImagePickerLauncher;
+    private Uri pendingBillUri = null;
+    private byte[] pendingBillBytes = null;
+    private String pendingBillFileName = "";
+    private long pendingBillFileSize = 0;
+    private View currentQrDialogView = null;
+    private AlertDialog activeQrDialog = null;
+
     private final ActivityResultLauncher<Intent> addressSelectionLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
@@ -118,6 +127,25 @@ public class CheckoutActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         binding = ActivityCheckoutBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+
+        billImagePickerLauncher = registerForActivityResult(
+                new ActivityResultContracts.GetContent(),
+                uri -> {
+                    if (uri != null) {
+                        onBillImageSelected(uri);
+                    }
+                }
+        );
+
+        if (savedInstanceState != null) {
+            String uriStr = savedInstanceState.getString("SAVED_BILL_URI_STR");
+            if (uriStr != null) {
+                Uri uri = Uri.parse(uriStr);
+                if (uri != null) {
+                    onBillImageSelected(uri);
+                }
+            }
+        }
 
         if (getIntent() != null && getIntent().hasExtra(EXTRA_MODE)) {
             mode = getIntent().getStringExtra(EXTRA_MODE);
@@ -700,7 +728,7 @@ public class CheckoutActivity extends AppCompatActivity {
             order.setId(uniqueId);
         }
 
-        order.setStatus("Đang xử lý");
+        order.setStatus("Chờ xác nhận");
 
         long amountLong = Math.round(order.getTotalAmount());
         String orderIdStr = String.valueOf(order.getId());
@@ -718,15 +746,19 @@ public class CheckoutActivity extends AppCompatActivity {
             qrUrl = "https://img.vietqr.io/image/TPB-0385635055-compact2.png?amount=" + amountLong + "&addInfo=" + addInfo;
         }
 
-        View dialogView = getLayoutInflater().inflate(R.layout.dialog_qr_payment, null);
+        currentQrDialogView = getLayoutInflater().inflate(R.layout.dialog_qr_payment, null);
 
-        ImageView ivQrCode = dialogView.findViewById(R.id.ivQrCode);
-        ProgressBar pbQrLoading = dialogView.findViewById(R.id.pbQrLoading);
-        TextView tvTransferAmount = dialogView.findViewById(R.id.tvTransferAmount);
-        TextView tvTransferContent = dialogView.findViewById(R.id.tvTransferContent);
-        ImageView btnCloseDialog = dialogView.findViewById(R.id.btnCloseDialog);
-        View btnCancelQr = dialogView.findViewById(R.id.btnCancelQr);
-        View btnConfirmPaidQr = dialogView.findViewById(R.id.btnConfirmPaidQr);
+        ImageView ivQrCode = currentQrDialogView.findViewById(R.id.ivQrCode);
+        ProgressBar pbQrLoading = currentQrDialogView.findViewById(R.id.pbQrLoading);
+        TextView tvTransferAmount = currentQrDialogView.findViewById(R.id.tvTransferAmount);
+        TextView tvTransferContent = currentQrDialogView.findViewById(R.id.tvTransferContent);
+        ImageView btnCloseDialog = currentQrDialogView.findViewById(R.id.btnCloseDialog);
+        View btnCancelQr = currentQrDialogView.findViewById(R.id.btnCancelQr);
+        View btnConfirmPaidQr = currentQrDialogView.findViewById(R.id.btnConfirmPaidQr);
+
+        View layoutUploadBox = currentQrDialogView.findViewById(R.id.layoutUploadBox);
+        View btnChangeBill = currentQrDialogView.findViewById(R.id.btnChangeBill);
+        View btnRemoveBill = currentQrDialogView.findViewById(R.id.btnRemoveBill);
 
         if (tvTransferAmount != null) {
             tvTransferAmount.setText(df.format(order.getTotalAmount()).replace(',', '.') + "đ");
@@ -758,41 +790,185 @@ public class CheckoutActivity extends AppCompatActivity {
                     .into(ivQrCode);
         }
 
-        AlertDialog qrDialog = new AlertDialog.Builder(this)
-                .setView(dialogView)
+        if (layoutUploadBox != null) {
+            layoutUploadBox.setOnClickListener(v -> billImagePickerLauncher.launch("image/*"));
+        }
+        if (btnChangeBill != null) {
+            btnChangeBill.setOnClickListener(v -> billImagePickerLauncher.launch("image/*"));
+        }
+        if (btnRemoveBill != null) {
+            btnRemoveBill.setOnClickListener(v -> {
+                pendingBillUri = null;
+                pendingBillBytes = null;
+                pendingBillFileName = "";
+                pendingBillFileSize = 0;
+                updateQrDialogBillState();
+            });
+        }
+
+        updateQrDialogBillState();
+
+        activeQrDialog = new AlertDialog.Builder(this)
+                .setView(currentQrDialogView)
                 .setCancelable(false)
                 .create();
 
-        if (qrDialog.getWindow() != null) {
-            qrDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        if (activeQrDialog.getWindow() != null) {
+            activeQrDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         }
 
-        if (btnCloseDialog != null) {
-            btnCloseDialog.setOnClickListener(v -> {
+        Runnable handleCancelAction = () -> {
+            if (pendingBillBytes != null) {
+                new AlertDialog.Builder(CheckoutActivity.this)
+                        .setTitle("Xác nhận hủy")
+                        .setMessage("Bạn có chắc chắn muốn hủy? Ảnh bill chuyển khoản đã chọn sẽ bị xóa.")
+                        .setPositiveButton("Hủy và xóa ảnh", (d, w) -> {
+                            pendingBillUri = null;
+                            pendingBillBytes = null;
+                            pendingBillFileName = "";
+                            pendingBillFileSize = 0;
+                            isPlacingOrder = false;
+                            binding.btnPlaceOrder.setEnabled(true);
+                            binding.btnPlaceOrder.setAlpha(1.0f);
+                            if (activeQrDialog != null) {
+                                activeQrDialog.dismiss();
+                                activeQrDialog = null;
+                            }
+                        })
+                        .setNegativeButton("Quay lại", null)
+                        .show();
+            } else {
                 isPlacingOrder = false;
                 binding.btnPlaceOrder.setEnabled(true);
                 binding.btnPlaceOrder.setAlpha(1.0f);
-                qrDialog.dismiss();
-            });
+                if (activeQrDialog != null) {
+                    activeQrDialog.dismiss();
+                    activeQrDialog = null;
+                }
+            }
+        };
+
+        if (btnCloseDialog != null) {
+            btnCloseDialog.setOnClickListener(v -> handleCancelAction.run());
         }
 
         if (btnCancelQr != null) {
-            btnCancelQr.setOnClickListener(v -> {
-                isPlacingOrder = false;
-                binding.btnPlaceOrder.setEnabled(true);
-                binding.btnPlaceOrder.setAlpha(1.0f);
-                qrDialog.dismiss();
-            });
+            btnCancelQr.setOnClickListener(v -> handleCancelAction.run());
         }
 
         if (btnConfirmPaidQr != null) {
             btnConfirmPaidQr.setOnClickListener(v -> {
-                qrDialog.dismiss();
-                executeOrderPlacement(order, prices);
+                if (pendingBillBytes == null) {
+                    Toast.makeText(CheckoutActivity.this, "Vui lòng tải ảnh bill chuyển khoản", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                btnConfirmPaidQr.setEnabled(false);
+                if (btnCancelQr != null) btnCancelQr.setEnabled(false);
+                if (btnCloseDialog != null) btnCloseDialog.setEnabled(false);
+                binding.layoutLoadingOverlay.setVisibility(View.VISIBLE);
+
+                com.example.shoestore.utils.ImageUtils.uploadPaymentBill(
+                        CheckoutActivity.this,
+                        order.getId(),
+                        pendingBillBytes,
+                        new com.example.shoestore.utils.ImageUtils.OnBillUploadCallback() {
+                            @Override
+                            public void onSuccess(String billImageUrl) {
+                                runOnUiThread(() -> {
+                                    order.setPaymentMethod("Chuyển khoản");
+                                    order.setPaymentStatus("Chờ kiểm tra bill");
+                                    order.setBillImageUrl(billImageUrl);
+                                    order.setBillUploadedAt(System.currentTimeMillis());
+                                    order.setStatus("Chờ xác nhận");
+
+                                    if (activeQrDialog != null) {
+                                        activeQrDialog.dismiss();
+                                        activeQrDialog = null;
+                                    }
+                                    executeOrderPlacement(order, prices);
+                                });
+                            }
+
+                            @Override
+                            public void onError(String errorMessage) {
+                                runOnUiThread(() -> {
+                                    binding.layoutLoadingOverlay.setVisibility(View.GONE);
+                                    btnConfirmPaidQr.setEnabled(true);
+                                    if (btnCancelQr != null) btnCancelQr.setEnabled(true);
+                                    if (btnCloseDialog != null) btnCloseDialog.setEnabled(true);
+
+                                    Snackbar.make(binding.getRoot(), "Lỗi tải ảnh bill: " + errorMessage, Snackbar.LENGTH_INDEFINITE)
+                                            .setAction("Thử lại", retryView -> btnConfirmPaidQr.performClick())
+                                            .show();
+                                });
+                            }
+                        }
+                );
             });
         }
 
-        qrDialog.show();
+        activeQrDialog.show();
+    }
+
+    private void onBillImageSelected(Uri uri) {
+        try {
+            byte[] bytes = com.example.shoestore.utils.ImageUtils.compressAndScaleImage(this, uri, 1280, 80);
+            if (bytes == null || bytes.length == 0) {
+                Toast.makeText(this, "Không thể xử lý ảnh đã chọn, vui lòng chọn lại!", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            pendingBillUri = uri;
+            pendingBillBytes = bytes;
+            pendingBillFileName = com.example.shoestore.utils.ImageUtils.getFileNameFromUri(this, uri);
+            pendingBillFileSize = bytes.length;
+            updateQrDialogBillState();
+        } catch (Exception e) {
+            Toast.makeText(this, "Lỗi đọc ảnh: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void updateQrDialogBillState() {
+        if (currentQrDialogView == null) return;
+
+        View layoutUploadBox = currentQrDialogView.findViewById(R.id.layoutUploadBox);
+        View cardSelectedBill = currentQrDialogView.findViewById(R.id.cardSelectedBill);
+        ImageView ivBillPreview = currentQrDialogView.findViewById(R.id.ivBillPreview);
+        TextView tvBillFileName = currentQrDialogView.findViewById(R.id.tvBillFileName);
+        TextView tvBillFileSizeStatus = currentQrDialogView.findViewById(R.id.tvBillFileSizeStatus);
+        View btnConfirmPaidQr = currentQrDialogView.findViewById(R.id.btnConfirmPaidQr);
+
+        if (pendingBillBytes != null) {
+            if (layoutUploadBox != null) layoutUploadBox.setVisibility(View.GONE);
+            if (cardSelectedBill != null) cardSelectedBill.setVisibility(View.VISIBLE);
+            if (tvBillFileName != null) tvBillFileName.setText(pendingBillFileName);
+            if (tvBillFileSizeStatus != null) {
+                String sizeStr = com.example.shoestore.utils.ImageUtils.getFileSizeDisplay(pendingBillFileSize);
+                tvBillFileSizeStatus.setText(sizeStr + " · Đã sẵn sàng gửi");
+            }
+            if (ivBillPreview != null) {
+                com.bumptech.glide.Glide.with(this).load(pendingBillBytes).into(ivBillPreview);
+            }
+            if (btnConfirmPaidQr != null) {
+                btnConfirmPaidQr.setEnabled(true);
+                btnConfirmPaidQr.setAlpha(1.0f);
+            }
+        } else {
+            if (layoutUploadBox != null) layoutUploadBox.setVisibility(View.VISIBLE);
+            if (cardSelectedBill != null) cardSelectedBill.setVisibility(View.GONE);
+            if (btnConfirmPaidQr != null) {
+                btnConfirmPaidQr.setEnabled(false);
+                btnConfirmPaidQr.setAlpha(0.5f);
+            }
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (pendingBillUri != null) {
+            outState.putString("SAVED_BILL_URI_STR", pendingBillUri.toString());
+        }
     }
 
     private void executeOrderPlacement(Order order, List<Double> prices) {

@@ -54,14 +54,53 @@
             android:background="#F0F0F0"
             android:layout_marginVertical="10dp" />
 
-        <!-- Customer Summary Text -->
-        <TextView
-            android:id="@+id/tvCustomerSummary"
+        <!-- Customer Summary & Payment Status Row -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="13.5sp"
-            android:textColor="#555555"
-            android:lineSpacingExtra="3dp" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tvCustomerSummary"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13.5sp"
+                android:textColor="#555555"
+                android:lineSpacingExtra="3dp" />
+
+            <TextView
+                android:id="@+id/tvPaymentStatusBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Chờ kiểm tra bill"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:textColor="#E65100"
+                android:background="#1AE65100"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:layout_marginStart="6dp"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnViewBill"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="0dp"
+                android:text="Xem bill"
+                android:textSize="11.5sp"
+                android:textColor="#0284C7"
+                app:strokeColor="#0284C7"
+                app:cornerRadius="6dp"
+                android:layout_marginStart="6dp"
+                android:visibility="gone" />
+
+        </LinearLayout>
 
         <!-- Total Price Row -->
         <LinearLayout
@@ -106,7 +145,7 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
-        <!-- Stock notice text for Accepted Return state -->
+        <!-- Stock notice text / Bill rejected status notice -->
         <TextView
             android:id="@+id/tvStockNotice"
             android:layout_width="match_parent"
