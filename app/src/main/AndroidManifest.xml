@@ -40,6 +40,7 @@
             android:name=".ui.activity.CustomerRegisterActivity"
             android:exported="true" />
         <activity android:name=".ui.activity.AdminAccountsActivity" />
+        <activity android:name=".ui.activity.CustomerDetailActivity" />
         <activity android:name=".ui.activity.AdminReturnsActivity" />
         <activity android:name=".ui.activity.AdminDiscountsActivity" />
         <activity android:name=".ui.activity.AdminReviewsActivity" />

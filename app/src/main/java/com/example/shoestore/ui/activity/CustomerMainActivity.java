@@ -96,6 +96,79 @@ public class CustomerMainActivity extends AppCompatActivity {
                 badge.clearNumber();
             }
         }
+
+        setupRealtimeLockListener();
+    }
+
+    private com.google.firebase.database.DatabaseReference myAccountRef;
+    private com.google.firebase.database.ValueEventListener myAccountLockListener;
+
+    private void setupRealtimeLockListener() {
+        if (!SharedPrefManager.getInstance(this).isLoggedIn()) return;
+        int userId = SharedPrefManager.getInstance(this).getUserId();
+        if (userId <= 0) return;
+
+        myAccountRef = com.google.firebase.database.FirebaseDatabase.getInstance().getReference("users").child(String.valueOf(userId));
+        myAccountLockListener = new com.google.firebase.database.ValueEventListener() {
+            @Override
+            public void onDataChange(@androidx.annotation.NonNull com.google.firebase.database.DataSnapshot snapshot) {
+                if (isFinishing() || isDestroyed()) return;
+                if (!snapshot.exists()) return;
+
+                boolean isLocked = false;
+                String reason = null;
+
+                try {
+                    Object lockedObj = snapshot.hasChild("locked") ? snapshot.child("locked").getValue() : (snapshot.hasChild("isLocked") ? snapshot.child("isLocked").getValue() : null);
+                    if (lockedObj instanceof Boolean) {
+                        isLocked = (Boolean) lockedObj;
+                    } else if (lockedObj instanceof Number) {
+                        isLocked = ((Number) lockedObj).intValue() != 0;
+                    } else if (lockedObj != null) {
+                        isLocked = "true".equalsIgnoreCase(String.valueOf(lockedObj)) || "1".equals(String.valueOf(lockedObj));
+                    }
+
+                    Object stObj = snapshot.hasChild("status") ? snapshot.child("status").getValue() : null;
+                    if (stObj != null && "locked".equalsIgnoreCase(String.valueOf(stObj))) {
+                        isLocked = true;
+                    }
+
+                    Object reasonObj = snapshot.hasChild("lockReason") ? snapshot.child("lockReason").getValue() : null;
+                    if (reasonObj != null) {
+                        reason = String.valueOf(reasonObj);
+                    }
+                } catch (Exception e) {
+                    android.util.Log.e("CustomerMain", "Error checking lock status: " + e.getMessage());
+                }
+
+                if (isLocked) {
+                    if (myAccountRef != null && myAccountLockListener != null) {
+                        myAccountRef.removeEventListener(myAccountLockListener);
+                    }
+                    SharedPrefManager.getInstance(CustomerMainActivity.this).logout();
+
+                    String msg = "Tài khoản của bạn đã bị khóa. Lý do: " + (reason != null && !reason.trim().isEmpty() ? reason : "Chưa cập nhật lý do");
+                    Toast.makeText(CustomerMainActivity.this, msg, Toast.LENGTH_LONG).show();
+
+                    Intent intent = new Intent(CustomerMainActivity.this, LoginActivity.class);
+                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    startActivity(intent);
+                    finish();
+                }
+            }
+
+            @Override
+            public void onCancelled(@androidx.annotation.NonNull com.google.firebase.database.DatabaseError error) {}
+        };
+        myAccountRef.addValueEventListener(myAccountLockListener);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (myAccountRef != null && myAccountLockListener != null) {
+            myAccountRef.removeEventListener(myAccountLockListener);
+        }
     }
 
     @Override

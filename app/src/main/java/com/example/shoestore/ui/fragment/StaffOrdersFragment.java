@@ -337,7 +337,10 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
         if ("Yêu cầu trả hàng".equalsIgnoreCase(currentSt) || "Chờ duyệt".equalsIgnoreCase(currentSt)) {
             orderRepository.acceptReturnOrder(order, () -> {
                 if (getActivity() != null) {
-                    getActivity().runOnUiThread(() -> Toast.makeText(getContext(), "Đã chấp nhận yêu cầu trả hàng!", Toast.LENGTH_SHORT).show());
+                    getActivity().runOnUiThread(() -> {
+                        Toast.makeText(getContext(), "Đã chấp nhận yêu cầu trả hàng!", Toast.LENGTH_SHORT).show();
+                        applyStatusFilter();
+                    });
                 }
             });
             return;
@@ -349,11 +352,7 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
             });
             return;
         } else if ("Đã nhận hàng trả".equalsIgnoreCase(currentSt) || "Đã nhận hàng".equalsIgnoreCase(currentSt)) {
-            orderRepository.confirmRefund(order, () -> {
-                if (getActivity() != null) {
-                    getActivity().runOnUiThread(() -> Toast.makeText(getContext(), "Đã hoàn tất thủ tục hoàn tiền!", Toast.LENGTH_SHORT).show());
-                }
-            });
+            Toast.makeText(getContext(), "Bạn không có quyền thực hiện thao tác này. Chỉ Admin được xác nhận hoàn tiền.", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -390,14 +389,17 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
         String reasonTrimmed = reason != null ? reason.trim() : "";
         if (reasonTrimmed.isEmpty()) {
             Toast.makeText(getContext(), "Vui lòng nhập lý do từ chối!", Toast.LENGTH_SHORT).show();
-            return; // KHÔNG gọi Firebase!
+            return;
         }
 
         String currentSt = order.getStatus() != null ? order.getStatus().trim() : "";
         if (isReturnOrderStatus(currentSt)) {
             orderRepository.rejectReturnOrder(order, reasonTrimmed, () -> {
                 if (getActivity() != null) {
-                    getActivity().runOnUiThread(() -> Toast.makeText(getContext(), "Đã từ chối yêu cầu trả hàng!", Toast.LENGTH_SHORT).show());
+                    getActivity().runOnUiThread(() -> {
+                        Toast.makeText(getContext(), "Đã từ chối yêu cầu trả hàng!", Toast.LENGTH_SHORT).show();
+                        applyStatusFilter();
+                    });
                 }
             });
         } else {

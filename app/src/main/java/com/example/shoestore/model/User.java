@@ -16,6 +16,12 @@ public class User {
     private String role; // CUSTOMER, STAFF, ADMIN
 
     private boolean isLocked;
+    private String status; // "active" / "locked"
+    private String lockReason;
+    private long lockedAt;
+    private String lockedBy;
+    private long createdAt;
+
     private String gender; // Nam / Nữ / Khác
     private String dateOfBirth; // dd/MM/yyyy
 
@@ -48,14 +54,45 @@ public class User {
     public void setAddress(String address) { this.address = address; }
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
-    public boolean isLocked() { return isLocked; }
-    public void setLocked(boolean locked) { isLocked = locked; }
+    public boolean isLocked() { 
+        if ("locked".equalsIgnoreCase(status)) return true;
+        return isLocked; 
+    }
+    public void setLocked(boolean locked) { 
+        this.isLocked = locked;
+        this.status = locked ? "locked" : "active";
+    }
+
+    public String getStatus() {
+        if (status != null && !status.trim().isEmpty()) return status;
+        return isLocked ? "locked" : "active";
+    }
+    public void setStatus(String status) {
+        this.status = status;
+        if ("locked".equalsIgnoreCase(status)) {
+            this.isLocked = true;
+        } else if ("active".equalsIgnoreCase(status)) {
+            this.isLocked = false;
+        }
+    }
+
+    public String getLockReason() { return lockReason; }
+    public void setLockReason(String lockReason) { this.lockReason = lockReason; }
+
+    public long getLockedAt() { return lockedAt; }
+    public void setLockedAt(long lockedAt) { this.lockedAt = lockedAt; }
+
+    public String getLockedBy() { return lockedBy; }
+    public void setLockedBy(String lockedBy) { this.lockedBy = lockedBy; }
+
+    public long getCreatedAt() { return createdAt; }
+    public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
 
     // Fallback getter/setter for Firebase field "locked"
     @androidx.room.Ignore
-    public boolean getLocked() { return isLocked; }
+    public boolean getLocked() { return isLocked(); }
     @androidx.room.Ignore
-    public void setLocked(Boolean locked) { if (locked != null) isLocked = locked; }
+    public void setLocked(Boolean locked) { if (locked != null) setLocked(locked.booleanValue()); }
 
     public String getGender() { return gender; }
     public void setGender(String gender) { this.gender = gender; }

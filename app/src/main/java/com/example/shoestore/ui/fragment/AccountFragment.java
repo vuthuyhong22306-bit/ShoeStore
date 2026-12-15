@@ -1,5 +1,6 @@
 package com.example.shoestore.ui.fragment;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -198,11 +199,12 @@ public class AccountFragment extends Fragment {
                 FirebaseAuth.getInstance().signOut();
             } catch (Exception ignored) {}
 
-            SharedPrefManager.getInstance(requireContext()).logout();
-            com.example.shoestore.utils.GuestDataManager.getInstance(requireContext()).clearAllGuestData();
+            Context appContext = requireContext().getApplicationContext();
+            SharedPrefManager.getInstance(appContext).logout();
+            com.example.shoestore.utils.GuestDataManager.getInstance(appContext).clearAllGuestData();
 
             com.example.shoestore.database.AppDatabase.databaseWriteExecutor.execute(() -> {
-                com.example.shoestore.database.AppDatabase db = com.example.shoestore.database.AppDatabase.getDatabase(requireContext().getApplicationContext());
+                com.example.shoestore.database.AppDatabase db = com.example.shoestore.database.AppDatabase.getDatabase(appContext);
                 if (userId > 0) {
                     db.cartItemDao().clearCart(userId);
                 }

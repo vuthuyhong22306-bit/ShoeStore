@@ -484,10 +484,12 @@ public class OrderDetailActivity extends AppCompatActivity {
         if (currentOrder == null) return;
         String role = SharedPrefManager.getInstance(this).getUserRole();
         String status = currentOrder.getStatus() != null ? currentOrder.getStatus() : "Chờ xác nhận";
-        boolean isStaffOrAdmin = "ADMIN".equalsIgnoreCase(role) || "STAFF".equalsIgnoreCase(role);
+        boolean isStaff = "STAFF".equalsIgnoreCase(role) || "EMPLOYEE".equalsIgnoreCase(role) || "NHANVIEN".equalsIgnoreCase(role);
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(role);
+        boolean isStaffOrAdmin = isStaff || isAdmin;
 
-        // Staff / Admin General Order Status Update Button
-        if (isStaffOrAdmin && !Order.isFinalStatus(status)) {
+        // Chỉ Nhân viên được cập nhật trạng thái đơn hàng thường. Admin chỉ xem, không có nút cập nhật.
+        if (isStaff && !Order.isFinalStatus(status) && !Order.isReturnOrderStatus(status)) {
             binding.btnUpdateStatusStaff.setVisibility(View.VISIBLE);
             binding.btnUpdateStatusStaff.setOnClickListener(v -> showStaffUpdateStatusDialog());
         } else {
@@ -496,8 +498,8 @@ public class OrderDetailActivity extends AppCompatActivity {
 
         boolean isAlreadyPaid = currentOrder.isPaymentConfirmed();
 
-        // Staff / Admin Bill Action Buttons for Bank Transfer Orders
-        if (isStaffOrAdmin && currentOrder.isBankTransferWithBill()
+        // Chỉ Nhân viên cập nhật và xác nhận bill thanh toán
+        if (isStaff && currentOrder.isBankTransferWithBill()
                 && !Order.isFinalStatus(status) && !isAlreadyPaid) {
 
             binding.layoutStaffBillActions.setVisibility(View.VISIBLE);

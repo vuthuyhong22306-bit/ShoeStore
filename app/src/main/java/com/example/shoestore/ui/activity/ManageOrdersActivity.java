@@ -259,20 +259,18 @@ public class ManageOrdersActivity extends AppCompatActivity {
                 if ("Đang xử lý".equalsIgnoreCase(status) || "Chờ xác nhận".equalsIgnoreCase(status)) {
                     binding.tvOrderStatusBadge.setBackgroundResource(R.drawable.bg_badge_pink);
                     binding.tvOrderStatusBadge.setTextColor(Color.parseColor("#D0343C"));
-                    binding.btnOrderUpdate.setVisibility(View.VISIBLE);
                 } else if ("Đang giao".equalsIgnoreCase(status)) {
                     binding.tvOrderStatusBadge.setBackgroundResource(R.drawable.bg_badge_grey);
                     binding.tvOrderStatusBadge.setTextColor(Color.parseColor("#444444"));
-                    binding.btnOrderUpdate.setVisibility(View.VISIBLE);
                 } else if ("Đã hoàn thành".equalsIgnoreCase(status)) {
                     binding.tvOrderStatusBadge.setBackgroundResource(R.drawable.bg_badge_green);
                     binding.tvOrderStatusBadge.setTextColor(Color.parseColor("#1E7B3C"));
-                    binding.btnOrderUpdate.setVisibility(View.GONE);
                 } else { // Đã hủy or other
                     binding.tvOrderStatusBadge.setBackgroundResource(R.drawable.bg_badge_grey);
                     binding.tvOrderStatusBadge.setTextColor(Color.parseColor("#444444"));
-                    binding.btnOrderUpdate.setVisibility(View.GONE);
                 }
+                // Admin chỉ xem danh sách và chi tiết, ẩn nút cập nhật đơn
+                binding.btnOrderUpdate.setVisibility(View.GONE);
 
                 String name = order.getReceiverName() != null ? order.getReceiverName() : "Khách hàng";
                 String date = "";
