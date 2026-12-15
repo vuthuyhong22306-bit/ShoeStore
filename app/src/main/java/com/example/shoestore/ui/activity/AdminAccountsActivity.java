@@ -1,12 +1,19 @@
 package com.example.shoestore.ui.activity;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -17,8 +24,11 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.shoestore.R;
 import com.example.shoestore.databinding.ActivityAdminAccountsBinding;
 import com.example.shoestore.databinding.ItemAdminAccountBinding;
+import com.example.shoestore.model.Order;
 import com.example.shoestore.model.User;
+import com.example.shoestore.repository.OrderRepository;
 import com.example.shoestore.repository.UserRepository;
+import com.example.shoestore.utils.SharedPrefManager;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import com.google.firebase.auth.FirebaseAuth;
@@ -28,21 +38,45 @@ import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
 
+import java.text.Normalizer;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 public class AdminAccountsActivity extends AppCompatActivity {
     private static final String TAG = "AdminAccounts";
     private ActivityAdminAccountsBinding binding;
     private UserRepository userRepository;
+    private OrderRepository orderRepository;
     private AccountAdapter adapter;
     private List<User> allFirebaseUsers = new ArrayList<>();
     private boolean isStaffTabSelected = true;
 
+    private String searchQuery = "";
+    private String selectedStatusFilter = "ALL"; // ALL, ACTIVE, LOCKED
+    private String selectedSortOption = "NEWEST"; // NEWEST, ORDERS, SPENT
+
+    // Cached lightweight stats maps by UserId
+    private final Map<Integer, Long> lastPurchaseDateMap = new HashMap<>();
+    private final Map<Integer, Integer> cancelReturnCountMap = new HashMap<>();
+    private final Map<Integer, Integer> totalOrdersCountMap = new HashMap<>();
+    private final Map<Integer, Double> totalSpentMap = new HashMap<>();
+
     private DatabaseReference usersRef;
     private ValueEventListener usersValueEventListener;
+
+    public static String removeAccents(String src) {
+        if (src == null) return "";
+        String nfdNormalizedString = Normalizer.normalize(src, Normalizer.Form.NFD);
+        Pattern pattern = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+        return pattern.matcher(nfdNormalizedString).replaceAll("").replace('đ', 'd').replace('Đ', 'D').toLowerCase(Locale.ROOT);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +91,7 @@ public class AdminAccountsActivity extends AppCompatActivity {
         binding.btnBack.setOnClickListener(v -> finish());
 
         userRepository = new UserRepository(getApplication());
+        orderRepository = new OrderRepository(getApplication());
         adapter = new AccountAdapter();
         binding.rvAdminAccounts.setAdapter(adapter);
 
@@ -65,17 +100,123 @@ public class AdminAccountsActivity extends AppCompatActivity {
 
         binding.btnAddStaff.setOnClickListener(v -> showAddEditStaffDialog(null));
 
+        setupSearchAndFilterControls();
+        observeAllOrdersForStats();
         initFirebaseRealtimeUsersListener();
+    }
+
+    private void setupSearchAndFilterControls() {
+        binding.etSearchAccount.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                searchQuery = s.toString().trim();
+                filterAndDisplayAccounts();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {}
+        });
+
+        // Status Filter Chips
+        binding.chipStatusAll.setOnClickListener(v -> setStatusFilter("ALL"));
+        binding.chipStatusActive.setOnClickListener(v -> setStatusFilter("ACTIVE"));
+        binding.chipStatusLocked.setOnClickListener(v -> setStatusFilter("LOCKED"));
+
+        // Sort Options Chips
+        binding.chipSortNewest.setOnClickListener(v -> setSortOption("NEWEST"));
+        binding.chipSortOrders.setOnClickListener(v -> setSortOption("ORDERS"));
+        binding.chipSortSpent.setOnClickListener(v -> setSortOption("SPENT"));
+    }
+
+    private void setStatusFilter(String filter) {
+        this.selectedStatusFilter = filter;
+        updateStatusChipStyles();
+        filterAndDisplayAccounts();
+    }
+
+    private void updateStatusChipStyles() {
+        int selectedBg = R.drawable.bg_admin_chip_selected;
+        int unselectedBg = R.drawable.bg_admin_chip_unselected;
+
+        binding.chipStatusAll.setBackgroundResource("ALL".equals(selectedStatusFilter) ? selectedBg : unselectedBg);
+        binding.chipStatusAll.setTextColor("ALL".equals(selectedStatusFilter) ? Color.WHITE : Color.parseColor("#1C1C1E"));
+
+        binding.chipStatusActive.setBackgroundResource("ACTIVE".equals(selectedStatusFilter) ? selectedBg : unselectedBg);
+        binding.chipStatusActive.setTextColor("ACTIVE".equals(selectedStatusFilter) ? Color.WHITE : Color.parseColor("#1C1C1E"));
+
+        binding.chipStatusLocked.setBackgroundResource("LOCKED".equals(selectedStatusFilter) ? selectedBg : unselectedBg);
+        binding.chipStatusLocked.setTextColor("LOCKED".equals(selectedStatusFilter) ? Color.WHITE : Color.parseColor("#1C1C1E"));
+    }
+
+    private void setSortOption(String option) {
+        this.selectedSortOption = option;
+        updateSortChipStyles();
+        filterAndDisplayAccounts();
+    }
+
+    private void updateSortChipStyles() {
+        int selectedBg = R.drawable.bg_admin_chip_selected;
+        int unselectedBg = R.drawable.bg_admin_chip_unselected;
+
+        binding.chipSortNewest.setBackgroundResource("NEWEST".equals(selectedSortOption) ? selectedBg : unselectedBg);
+        binding.chipSortNewest.setTextColor("NEWEST".equals(selectedSortOption) ? Color.WHITE : Color.parseColor("#1C1C1E"));
+
+        binding.chipSortOrders.setBackgroundResource("ORDERS".equals(selectedSortOption) ? selectedBg : unselectedBg);
+        binding.chipSortOrders.setTextColor("ORDERS".equals(selectedSortOption) ? Color.WHITE : Color.parseColor("#1C1C1E"));
+
+        binding.chipSortSpent.setBackgroundResource("SPENT".equals(selectedSortOption) ? selectedBg : unselectedBg);
+        binding.chipSortSpent.setTextColor("SPENT".equals(selectedSortOption) ? Color.WHITE : Color.parseColor("#1C1C1E"));
+    }
+
+    private void observeAllOrdersForStats() {
+        orderRepository.getAllOrders().observe(this, orders -> {
+            lastPurchaseDateMap.clear();
+            cancelReturnCountMap.clear();
+            totalOrdersCountMap.clear();
+            totalSpentMap.clear();
+
+            if (orders != null) {
+                for (Order o : orders) {
+                    if (o == null || o.getUserId() <= 0) continue;
+                    int uid = o.getUserId();
+
+                    // Total orders count
+                    totalOrdersCountMap.put(uid, getMapInt(totalOrdersCountMap, uid) + 1);
+
+                    // Last purchase date
+                    long oDate = o.getOrderDate();
+                    if (oDate > getMapLong(lastPurchaseDateMap, uid)) {
+                        lastPurchaseDateMap.put(uid, oDate);
+                    }
+
+                    // Cancelled / Returned count
+                    String st = o.getStatus();
+                    if (CustomerDetailActivity.isCancelledOrReturnedStatus(st)) {
+                        cancelReturnCountMap.put(uid, getMapInt(cancelReturnCountMap, uid) + 1);
+                    }
+
+                    // Total spent on valid completed orders
+                    if (CustomerDetailActivity.isValidCompletedStatus(st)) {
+                        totalSpentMap.put(uid, getMapDouble(totalSpentMap, uid) + o.getTotalAmount());
+                    }
+                }
+            }
+
+            if (!isStaffTabSelected) {
+                filterAndDisplayAccounts();
+            }
+        });
     }
 
     private void initFirebaseRealtimeUsersListener() {
         usersRef = FirebaseDatabase.getInstance().getReference("users");
-        Log.d(TAG, "Initializing Realtime Database listener on path: " + usersRef.toString());
 
         usersValueEventListener = new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
-                Log.d(TAG, "onDataChange - snapshot.exists(): " + snapshot.exists() + ", getChildrenCount(): " + snapshot.getChildrenCount());
                 List<User> list = new ArrayList<>();
 
                 if (snapshot.exists()) {
@@ -85,7 +226,7 @@ public class AdminAccountsActivity extends AppCompatActivity {
                             try {
                                 user = child.getValue(User.class);
                             } catch (Exception e) {
-                                Log.w(TAG, "Error parsing User.class for key " + child.getKey() + ": " + e.getMessage());
+                                Log.w(TAG, "Error parsing User.class: " + e.getMessage());
                             }
 
                             if (user == null) {
@@ -108,7 +249,15 @@ public class AdminAccountsActivity extends AppCompatActivity {
                                 user.setLocked(locked);
                             }
 
-                            // Ensure ID is populated
+                            String statusVal = getSnapString(child, "status");
+                            boolean lockedVal = getSnapBoolean(child, "locked", "isLocked") || "locked".equalsIgnoreCase(statusVal);
+                            user.setLocked(lockedVal);
+                            user.setStatus(lockedVal ? "locked" : "active");
+                            user.setLockReason(getSnapString(child, "lockReason"));
+                            user.setLockedAt(getSnapLong(child, "lockedAt"));
+                            user.setLockedBy(getSnapString(child, "lockedBy"));
+                            user.setCreatedAt(getSnapLong(child, "createdAt", "registeredAt"));
+
                             int parsedId = getSnapInt(child, "id");
                             if (parsedId > 0) {
                                 user.setId(parsedId);
@@ -119,9 +268,8 @@ public class AdminAccountsActivity extends AppCompatActivity {
                             }
 
                             list.add(user);
-                            Log.d(TAG, "Loaded user: id=" + user.getId() + ", name=" + user.getFullName() + ", role=" + user.getRole() + ", locked=" + user.isLocked());
                         } catch (Exception ex) {
-                            Log.e(TAG, "Error processing user snapshot child: " + ex.getMessage());
+                            Log.e(TAG, "Error processing user snapshot: " + ex.getMessage());
                         }
                     }
                 }
@@ -132,7 +280,6 @@ public class AdminAccountsActivity extends AppCompatActivity {
 
             @Override
             public void onCancelled(@NonNull DatabaseError error) {
-                Log.e(TAG, "Firebase users listener onCancelled: code=" + error.getCode() + ", msg=" + error.getMessage());
                 Toast.makeText(AdminAccountsActivity.this, "Lỗi đọc danh sách tài khoản: " + error.getMessage(), Toast.LENGTH_SHORT).show();
             }
         };
@@ -151,6 +298,8 @@ public class AdminAccountsActivity extends AppCompatActivity {
             binding.tabCustomer.setTextColor(Color.parseColor("#1C1C1E"));
             binding.tabCustomer.setTypeface(null, android.graphics.Typeface.NORMAL);
 
+            binding.layoutSearch.setVisibility(View.GONE);
+            binding.layoutCustomerControls.setVisibility(View.GONE);
             binding.tvCustomerNote.setVisibility(View.GONE);
             binding.btnAddStaff.setVisibility(View.VISIBLE);
         } else {
@@ -162,6 +311,8 @@ public class AdminAccountsActivity extends AppCompatActivity {
             binding.tabStaff.setTextColor(Color.parseColor("#1C1C1E"));
             binding.tabStaff.setTypeface(null, android.graphics.Typeface.NORMAL);
 
+            binding.layoutSearch.setVisibility(View.VISIBLE);
+            binding.layoutCustomerControls.setVisibility(View.VISIBLE);
             binding.tvCustomerNote.setVisibility(View.VISIBLE);
             binding.btnAddStaff.setVisibility(View.GONE);
         }
@@ -170,17 +321,58 @@ public class AdminAccountsActivity extends AppCompatActivity {
 
     private void filterAndDisplayAccounts() {
         List<User> filtered = new ArrayList<>();
+        String normalizedQuery = removeAccents(searchQuery);
+
         for (User u : allFirebaseUsers) {
             String role = u.getRole() != null ? u.getRole().trim().toUpperCase() : "CUSTOMER";
+            boolean isStaffRole = "STAFF".equals(role) || "ADMIN".equals(role) || "NHANVIEN".equals(role);
+            boolean isCustomerRole = "CUSTOMER".equals(role) || "KHACHHANG".equals(role);
+
             if (isStaffTabSelected) {
-                if ("STAFF".equals(role) || "ADMIN".equals(role) || "NHANVIEN".equals(role)) {
-                    filtered.add(u);
-                }
+                if (isStaffRole) filtered.add(u);
             } else {
-                if ("CUSTOMER".equals(role) || "KHACHHANG".equals(role)) {
-                    filtered.add(u);
+                if (isCustomerRole) {
+                    // Status Filter
+                    boolean matchesStatus = "ALL".equals(selectedStatusFilter)
+                            || ("ACTIVE".equals(selectedStatusFilter) && !u.isLocked())
+                            || ("LOCKED".equals(selectedStatusFilter) && u.isLocked());
+
+                    // Search Filter
+                    String nameNorm = removeAccents(u.getFullName());
+                    String emailNorm = u.getEmail() != null ? u.getEmail().toLowerCase(Locale.ROOT) : "";
+                    String phoneNorm = u.getPhoneNumber() != null ? u.getPhoneNumber() : "";
+
+                    boolean matchesSearch = normalizedQuery.isEmpty()
+                            || nameNorm.contains(normalizedQuery)
+                            || emailNorm.contains(normalizedQuery)
+                            || phoneNorm.contains(normalizedQuery);
+
+                    if (matchesStatus && matchesSearch) {
+                        filtered.add(u);
+                    }
                 }
             }
+        }
+
+        // Sorting for Customer List
+        if (!isStaffTabSelected) {
+            if ("NEWEST".equals(selectedSortOption)) {
+                Collections.sort(filtered, (u1, u2) -> Long.compare(u2.getCreatedAt(), u1.getCreatedAt()));
+            } else if ("ORDERS".equals(selectedSortOption)) {
+                Collections.sort(filtered, (u1, u2) -> {
+                    int count1 = getMapInt(totalOrdersCountMap, u1.getId());
+                    int count2 = getMapInt(totalOrdersCountMap, u2.getId());
+                    return Integer.compare(count2, count1);
+                });
+            } else if ("SPENT".equals(selectedSortOption)) {
+                Collections.sort(filtered, (u1, u2) -> {
+                    double spent1 = getMapDouble(totalSpentMap, u1.getId());
+                    double spent2 = getMapDouble(totalSpentMap, u2.getId());
+                    return Double.compare(spent2, spent1);
+                });
+            }
+
+            binding.tvCustomerCount.setText(filtered.size() + " khách hàng");
         }
 
         if (filtered.isEmpty()) {
@@ -189,7 +381,7 @@ public class AdminAccountsActivity extends AppCompatActivity {
             if (isStaffTabSelected) {
                 binding.tvEmptyAccountsState.setText("Chưa có nhân viên nào");
             } else {
-                binding.tvEmptyAccountsState.setText("Chưa có khách hàng nào");
+                binding.tvEmptyAccountsState.setText("Không tìm thấy khách hàng");
             }
         } else {
             binding.rvAdminAccounts.setVisibility(View.VISIBLE);
@@ -278,8 +470,9 @@ public class AdminAccountsActivity extends AppCompatActivity {
                 userMap.put("address", "Cửa hàng ShoeStore");
                 userMap.put("role", "STAFF");
                 userMap.put("locked", false);
+                userMap.put("status", "active");
+                userMap.put("createdAt", System.currentTimeMillis());
 
-                // Create Firebase Auth user using Secondary FirebaseApp instance
                 try {
                     FirebaseOptions options = FirebaseApp.getInstance().getOptions();
                     FirebaseApp secondaryApp;
@@ -355,6 +548,21 @@ public class AdminAccountsActivity extends AppCompatActivity {
         return 0;
     }
 
+    private static long getSnapLong(DataSnapshot snap, String... keys) {
+        for (String key : keys) {
+            if (snap.hasChild(key)) {
+                Object val = snap.child(key).getValue();
+                if (val instanceof Number) return ((Number) val).longValue();
+                if (val != null) {
+                    try {
+                        return Long.parseLong(String.valueOf(val));
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+        return 0L;
+    }
+
     private static boolean getSnapBoolean(DataSnapshot snap, String... keys) {
         for (String key : keys) {
             if (snap.hasChild(key)) {
@@ -367,12 +575,29 @@ public class AdminAccountsActivity extends AppCompatActivity {
         return false;
     }
 
+    private static int getMapInt(Map<Integer, Integer> map, int key) {
+        if (map == null) return 0;
+        Integer val = map.get(key);
+        return val != null ? val : 0;
+    }
+
+    private static long getMapLong(Map<Integer, Long> map, int key) {
+        if (map == null) return 0L;
+        Long val = map.get(key);
+        return val != null ? val : 0L;
+    }
+
+    private static double getMapDouble(Map<Integer, Double> map, int key) {
+        if (map == null) return 0.0;
+        Double val = map.get(key);
+        return val != null ? val : 0.0;
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
         if (usersRef != null && usersValueEventListener != null) {
             usersRef.removeEventListener(usersValueEventListener);
-            Log.d(TAG, "Removed Firebase usersValueEventListener");
         }
     }
 
@@ -404,7 +629,7 @@ public class AdminAccountsActivity extends AppCompatActivity {
         }
 
         class AccountViewHolder extends RecyclerView.ViewHolder {
-            private ItemAdminAccountBinding binding;
+            private final ItemAdminAccountBinding binding;
 
             public AccountViewHolder(ItemAdminAccountBinding binding) {
                 super(binding.getRoot());
@@ -412,17 +637,39 @@ public class AdminAccountsActivity extends AppCompatActivity {
             }
 
             public void bind(User user) {
-                String name = user.getFullName() != null && !user.getFullName().isEmpty() ? user.getFullName() : "Người dùng";
+                String name = user.getFullName() != null && !user.getFullName().isEmpty() ? user.getFullName() : "Khách hàng";
                 binding.tvAccountName.setText(name);
 
-                String initial = name.substring(0, 1).toUpperCase();
+                String initial = name.substring(0, 1).toUpperCase(Locale.ROOT);
                 binding.tvAvatarLetter.setText(initial);
 
-                String email = user.getEmail() != null ? user.getEmail() : (user.getPhoneNumber() != null ? user.getPhoneNumber() : "");
-                binding.tvAccountSubtitle.setText(email);
+                String email = user.getEmail() != null ? user.getEmail() : "";
+                String phone = user.getPhoneNumber() != null ? user.getPhoneNumber() : "";
+                String subtitle = email;
+                if (!phone.isEmpty()) {
+                    subtitle = subtitle.isEmpty() ? phone : (subtitle + " · " + phone);
+                }
+                binding.tvAccountSubtitle.setText(subtitle.isEmpty() ? "Chưa cập nhật email/SĐT" : subtitle);
+
+                // Small sub info: Registration date & Last purchase date
+                SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+                String regDateStr = user.getCreatedAt() > 0 ? sdf.format(new Date(user.getCreatedAt())) : "Chưa cập nhật";
+                long lastPurchase = getMapLong(lastPurchaseDateMap, user.getId());
+                String lastPurchaseStr = lastPurchase > 0 ? sdf.format(new Date(lastPurchase)) : "Chưa có đơn hàng";
+
+                binding.tvAccountSubInfo.setText("Đăng ký: " + regDateStr + " · Mua gần nhất: " + lastPurchaseStr);
+
+                // Warning Tag for >= 3 Cancelled/Returned orders
+                int cancelReturnCount = getMapInt(cancelReturnCountMap, user.getId());
+                if (!isStaffMode && cancelReturnCount >= CustomerDetailActivity.CANCEL_RETURN_WARNING_THRESHOLD) {
+                    binding.tvWarningTag.setVisibility(View.VISIBLE);
+                    binding.tvWarningTag.setText("⚠️ " + cancelReturnCount + "+ hoàn/hủy");
+                } else {
+                    binding.tvWarningTag.setVisibility(View.GONE);
+                }
 
                 if (user.isLocked()) {
-                    binding.tvAccountStatusBadge.setText("Đã khóa");
+                    binding.tvAccountStatusBadge.setText("Bị khóa");
                     binding.tvAccountStatusBadge.setBackgroundResource(R.drawable.bg_badge_pink);
                     binding.tvAccountStatusBadge.setTextColor(Color.parseColor("#D0343C"));
 
@@ -440,24 +687,101 @@ public class AdminAccountsActivity extends AppCompatActivity {
                 }
 
                 if (isStaffMode) {
-                    binding.layoutAccountActions.setVisibility(View.VISIBLE);
+                    binding.btnEditAccount.setVisibility(View.VISIBLE);
+                    binding.btnEditAccount.setOnClickListener(v -> showAddEditStaffDialog(user));
                 } else {
-                    binding.layoutAccountActions.setVisibility(View.GONE);
+                    binding.btnEditAccount.setVisibility(View.GONE);
                 }
 
-                binding.btnEditAccount.setOnClickListener(v -> showAddEditStaffDialog(user));
+                binding.btnCopyEmailItem.setOnClickListener(v -> {
+                    String copyText = !email.isEmpty() ? email : phone;
+                    if (!copyText.isEmpty()) {
+                        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (clipboard != null) {
+                            ClipData clip = ClipData.newPlainText("Contact", copyText);
+                            clipboard.setPrimaryClip(clip);
+                            Toast.makeText(AdminAccountsActivity.this, "Đã sao chép: " + copyText, Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
 
                 binding.btnToggleLock.setOnClickListener(v -> {
-                    boolean newLockState = !user.isLocked();
-                    user.setLocked(newLockState);
+                    int currentAdminId = SharedPrefManager.getInstance(AdminAccountsActivity.this).getUserId();
+                    if (user.getId() > 0 && user.getId() == currentAdminId) {
+                        Toast.makeText(AdminAccountsActivity.this, "Không thể tự khóa tài khoản của chính mình!", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
 
-                    String userKey = String.valueOf(user.getId());
-                    usersRef.child(userKey).child("locked").setValue(newLockState);
-                    usersRef.child(userKey).child("isLocked").setValue(newLockState);
+                    boolean willLock = !user.isLocked();
 
-                    userRepository.update(user);
-                    Toast.makeText(AdminAccountsActivity.this, newLockState ? "Đã khóa tài khoản " + name : "Đã mở khóa tài khoản " + name, Toast.LENGTH_SHORT).show();
+                    if (willLock) {
+                        View dialogView = LayoutInflater.from(AdminAccountsActivity.this).inflate(R.layout.dialog_return, null);
+                        EditText etReason = dialogView.findViewById(R.id.etReason);
+                        if (etReason != null) etReason.setHint("Nhập lý do khóa tài khoản (bắt buộc)...");
+
+                        new AlertDialog.Builder(AdminAccountsActivity.this)
+                                .setTitle("Khóa tài khoản " + name)
+                                .setMessage("Nhập lý do khóa tài khoản khách hàng:")
+                                .setView(dialogView)
+                                .setPositiveButton("Khóa tài khoản", (dialog, which) -> {
+                                    String reason = etReason != null ? etReason.getText().toString().trim() : "";
+                                    if (reason.isEmpty()) {
+                                        Toast.makeText(AdminAccountsActivity.this, "Vui lòng nhập lý do khóa tài khoản!", Toast.LENGTH_SHORT).show();
+                                        return;
+                                    }
+
+                                    applyLockToUser(user, true, reason, currentAdminId);
+                                })
+                                .setNegativeButton("Hủy", null)
+                                .show();
+                    } else {
+                        new AlertDialog.Builder(AdminAccountsActivity.this)
+                                .setTitle("Mở khóa tài khoản")
+                                .setMessage("Bạn có chắc chắn muốn mở khóa tài khoản " + name + "?")
+                                .setPositiveButton("Mở khóa", (dialog, which) -> applyLockToUser(user, false, null, currentAdminId))
+                                .setNegativeButton("Hủy", null)
+                                .show();
+                    }
                 });
+
+                // Open Customer Detail Screen on Card Click
+                if (!isStaffMode) {
+                    itemView.setOnClickListener(v -> {
+                        Intent intent = new Intent(AdminAccountsActivity.this, CustomerDetailActivity.class);
+                        intent.putExtra(CustomerDetailActivity.EXTRA_USER_ID, user.getId());
+                        intent.putExtra(CustomerDetailActivity.EXTRA_USER_EMAIL, user.getEmail());
+                        startActivity(intent);
+                    });
+                } else {
+                    itemView.setOnClickListener(null);
+                }
+            }
+
+            private void applyLockToUser(User user, boolean isLock, String reason, int adminId) {
+                user.setLocked(isLock);
+                user.setStatus(isLock ? "locked" : "active");
+                user.setLockReason(reason);
+
+                String userKey = String.valueOf(user.getId());
+                Map<String, Object> updates = new HashMap<>();
+                if (isLock) {
+                    updates.put("status", "locked");
+                    updates.put("locked", true);
+                    updates.put("isLocked", true);
+                    updates.put("lockReason", reason);
+                    updates.put("lockedAt", System.currentTimeMillis());
+                    updates.put("lockedBy", String.valueOf(adminId));
+                } else {
+                    updates.put("status", "active");
+                    updates.put("locked", false);
+                    updates.put("isLocked", false);
+                    updates.put("lockReason", null);
+                }
+
+                usersRef.child(userKey).updateChildren(updates);
+                userRepository.update(user);
+
+                Toast.makeText(AdminAccountsActivity.this, isLock ? "Đã khóa tài khoản " + user.getFullName() : "Đã mở khóa tài khoản " + user.getFullName(), Toast.LENGTH_SHORT).show();
             }
         }
     }

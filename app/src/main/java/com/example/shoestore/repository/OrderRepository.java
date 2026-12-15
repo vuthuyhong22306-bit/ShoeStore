@@ -180,6 +180,67 @@ public class OrderRepository {
     public void placeOrder(Order order, List<CartItem> cartItems, List<Double> prices, boolean isBuyNow, OnOrderCallback callback) {
         executor.execute(() -> {
             try {
+                // 0. Verify if customer account is locked on Firebase
+                if (order.getUserId() > 0) {
+                    final Object lockObj = new Object();
+                    final boolean[] isLockedRef = {false};
+                    final String[] lockReasonRef = {""};
+
+                    FirebaseDatabase.getInstance().getReference("users")
+                            .child(String.valueOf(order.getUserId()))
+                            .addListenerForSingleValueEvent(new ValueEventListener() {
+                                @Override
+                                public void onDataChange(@NonNull DataSnapshot snapshot) {
+                                    try {
+                                        if (snapshot.exists()) {
+                                            Object lockedObj = snapshot.hasChild("locked") ? snapshot.child("locked").getValue() : (snapshot.hasChild("isLocked") ? snapshot.child("isLocked").getValue() : null);
+                                            boolean locked = false;
+                                            if (lockedObj instanceof Boolean) locked = (Boolean) lockedObj;
+                                            else if (lockedObj instanceof Number) locked = ((Number) lockedObj).intValue() != 0;
+                                            else if (lockedObj != null) locked = "true".equalsIgnoreCase(String.valueOf(lockedObj)) || "1".equals(String.valueOf(lockedObj));
+
+                                            Object stObj = snapshot.hasChild("status") ? snapshot.child("status").getValue() : null;
+                                            String st = stObj != null ? String.valueOf(stObj) : null;
+
+                                            if (locked || "locked".equalsIgnoreCase(st)) {
+                                                isLockedRef[0] = true;
+                                                Object rObj = snapshot.hasChild("lockReason") ? snapshot.child("lockReason").getValue() : null;
+                                                lockReasonRef[0] = rObj != null ? String.valueOf(rObj) : "";
+                                            }
+                                        }
+                                    } catch (Exception e) {
+                                        Log.e(TAG, "Error checking user lock status in placeOrder: " + e.getMessage());
+                                    } finally {
+                                        synchronized (lockObj) {
+                                            lockObj.notifyAll();
+                                        }
+                                    }
+                                }
+
+                                @Override
+                                public void onCancelled(@NonNull DatabaseError error) {
+                                    synchronized (lockObj) {
+                                        lockObj.notifyAll();
+                                    }
+                                }
+                            });
+
+                    synchronized (lockObj) {
+                        try {
+                            lockObj.wait(3000);
+                        } catch (InterruptedException ignored) {}
+                    }
+
+                    if (isLockedRef[0]) {
+                        String r = lockReasonRef[0];
+                        String errStr = "Tài khoản của bạn đã bị khóa, không thể đặt hàng. Lý do: " + (r != null && !r.trim().isEmpty() ? r : "Chưa cập nhật");
+                        if (callback != null) {
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError(errStr));
+                        }
+                        return;
+                    }
+                }
+
                 // Generate globally unique 31-bit positive integer order ID if not set
                 if (order.getId() <= 0) {
                     int uniqueId = (int) (System.currentTimeMillis() & 0x7FFFFFFF);
@@ -446,6 +507,38 @@ public class OrderRepository {
                 || "Đã hoàn tiền".equalsIgnoreCase(s);
     }
 
+    private String getCurrentUserRole() {
+        com.example.shoestore.utils.SharedPrefManager pref = com.example.shoestore.utils.SharedPrefManager.getInstance(context);
+        String role = pref != null ? pref.getUserRole() : null;
+        return role != null ? role.trim().toUpperCase() : "CUSTOMER";
+    }
+
+    private String getCurrentUserIdStr() {
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser() != null) {
+            String uid = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser().getUid();
+            if (uid != null && !uid.trim().isEmpty()) return uid;
+        }
+        com.example.shoestore.utils.SharedPrefManager pref = com.example.shoestore.utils.SharedPrefManager.getInstance(context);
+        int userId = pref != null ? pref.getUserId() : -1;
+        return userId > 0 ? String.valueOf(userId) : "system";
+    }
+
+    private boolean isAdminRole(String role) {
+        if (role == null) return false;
+        return "ADMIN".equalsIgnoreCase(role.trim());
+    }
+
+    private boolean isStaffRole(String role) {
+        if (role == null) return false;
+        String r = role.trim().toUpperCase();
+        return "STAFF".equals(r) || "EMPLOYEE".equals(r) || "NHANVIEN".equals(r);
+    }
+
+    private void showPermissionDeniedToast() {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                android.widget.Toast.makeText(context, "Bạn không có quyền thực hiện thao tác này", android.widget.Toast.LENGTH_SHORT).show());
+    }
+
     public void updateOrderStatus(Order order) {
         updateOrderStatus(order, null, null);
     }
@@ -459,6 +552,13 @@ public class OrderRepository {
             }
 
             String status = order.getStatus() != null ? order.getStatus() : "Chờ xác nhận";
+
+            String userRole = getCurrentUserRole();
+            if (isAdminRole(userRole) && ("Đang giao".equalsIgnoreCase(status) || "Đã hoàn thành".equalsIgnoreCase(status) || "Hoàn thành".equalsIgnoreCase(status))) {
+                Log.w(TAG, "Từ chối Admin cập nhật đơn hàng thường: role=" + userRole + ", status=" + status);
+                showPermissionDeniedToast();
+                return;
+            }
 
             if ("Đã hoàn thành".equalsIgnoreCase(status) || "Hoàn thành".equalsIgnoreCase(status)) {
                 if (!"Bill bị từ chối".equalsIgnoreCase(order.getPaymentStatus())) {
@@ -532,9 +632,12 @@ public class OrderRepository {
                 childUpdates.put("orders/" + orderIdStr + "/cancelTime", order.getCancelTime());
             }
 
+            long now = System.currentTimeMillis();
+            String uidStr = getCurrentUserIdStr();
             com.example.shoestore.model.TrackingItem trackingItem = new com.example.shoestore.model.TrackingItem(
-                    pushId, statusKey, message, System.currentTimeMillis(), description);
+                    pushId, statusKey, message, now, description, uidStr, now);
             childUpdates.put("orders/" + orderIdStr + "/trackingHistory/" + pushId, trackingItem);
+            childUpdates.put("orders/" + orderIdStr + "/returnHistory/" + pushId, trackingItem);
 
             rootRef.updateChildren(childUpdates);
 
@@ -569,6 +672,14 @@ public class OrderRepository {
     public void confirmPaymentWithTransaction(Order order, String staffId, OnPaymentActionResultListener listener) {
         if (order == null || order.getId() <= 0) {
             if (listener != null) listener.onError("Đơn hàng không hợp lệ");
+            return;
+        }
+
+        String role = getCurrentUserRole();
+        if (!isStaffRole(role)) {
+            Log.w(TAG, "Từ chối confirmPaymentWithTransaction do người dùng (role=" + role + ") không có quyền Nhân viên.");
+            showPermissionDeniedToast();
+            if (listener != null) listener.onError("Bạn không có quyền thực hiện thao tác này");
             return;
         }
 
@@ -624,6 +735,14 @@ public class OrderRepository {
     public void rejectBillWithTransaction(Order order, String reason, String staffId, OnPaymentActionResultListener listener) {
         if (order == null || order.getId() <= 0) {
             if (listener != null) listener.onError("Đơn hàng không hợp lệ");
+            return;
+        }
+
+        String role = getCurrentUserRole();
+        if (!isStaffRole(role)) {
+            Log.w(TAG, "Từ chối rejectBillWithTransaction do người dùng (role=" + role + ") không có quyền Nhân viên.");
+            showPermissionDeniedToast();
+            if (listener != null) listener.onError("Bạn không có quyền thực hiện thao tác này");
             return;
         }
 
@@ -838,6 +957,13 @@ public class OrderRepository {
     }
 
     public void acceptReturnOrder(Order order, Runnable onComplete) {
+        String role = getCurrentUserRole();
+        if (isAdminRole(role) || !isStaffRole(role)) {
+            Log.w(TAG, "Từ chối acceptReturnOrder do người dùng (role=" + role + ") không phải là Nhân viên.");
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    android.widget.Toast.makeText(context, "Chỉ nhân viên được duyệt yêu cầu trả hàng", android.widget.Toast.LENGTH_SHORT).show());
+            return;
+        }
         executor.execute(() -> {
             try {
                 Log.d("RETURN_STOCK_DEBUG", "acceptReturnOrder: Chuyển đơn ID=" + order.getId() + " sang 'Đã chấp nhận'");
@@ -852,6 +978,13 @@ public class OrderRepository {
     }
 
     public void rejectReturnOrder(Order order, String reason, Runnable onComplete) {
+        String role = getCurrentUserRole();
+        if (isAdminRole(role) || !isStaffRole(role)) {
+            Log.w(TAG, "Từ chối rejectReturnOrder do người dùng (role=" + role + ") không phải là Nhân viên.");
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    android.widget.Toast.makeText(context, "Chỉ nhân viên được duyệt yêu cầu trả hàng", android.widget.Toast.LENGTH_SHORT).show());
+            return;
+        }
         executor.execute(() -> {
             try {
                 Log.d("RETURN_STOCK_DEBUG", "rejectReturnOrder: Từ chối đơn ID=" + order.getId());
@@ -868,6 +1001,12 @@ public class OrderRepository {
     }
 
     public void confirmReceivedReturnGoods(Order order, Runnable onComplete) {
+        String role = getCurrentUserRole();
+        if (!isStaffRole(role)) {
+            Log.w(TAG, "Từ chối confirmReceivedReturnGoods do người dùng (role=" + role + ") không có quyền Nhân viên.");
+            showPermissionDeniedToast();
+            return;
+        }
         executor.execute(() -> {
             try {
                 Log.d("RETURN_STOCK_DEBUG", "confirmReceivedReturnGoods: Chuyển đơn ID=" + order.getId() + " sang 'Đã nhận hàng trả' và HOÀN KHO");
@@ -883,6 +1022,12 @@ public class OrderRepository {
     }
 
     public void confirmRefund(Order order, Runnable onComplete) {
+        String role = getCurrentUserRole();
+        if (!isAdminRole(role)) {
+            Log.w(TAG, "Từ chối confirmRefund do người dùng (role=" + role + ") không có quyền Admin.");
+            showPermissionDeniedToast();
+            return;
+        }
         executor.execute(() -> {
             try {
                 Log.d("RETURN_STOCK_DEBUG", "confirmRefund (TRẠNG THÁI CUỐI): Chuyển đơn ID=" + order.getId() + " sang 'Đã hoàn tiền' và HOÀN KHO");

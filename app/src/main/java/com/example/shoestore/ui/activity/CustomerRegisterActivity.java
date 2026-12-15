@@ -186,10 +186,14 @@ public class CustomerRegisterActivity extends AppCompatActivity {
                                 userMap.put("address", "Việt Nam");
                                 userMap.put("role", "CUSTOMER");
                                 userMap.put("locked", false);
+                                userMap.put("status", "active");
+                                userMap.put("createdAt", System.currentTimeMillis());
 
                                 usersRef.child(String.valueOf(newId)).setValue(userMap).addOnSuccessListener(aVoid -> {
                                     User newUser = new User(fullName, email, password, phone, "Việt Nam", "CUSTOMER");
                                     newUser.setId((int) newId);
+                                    newUser.setCreatedAt(System.currentTimeMillis());
+                                    newUser.setStatus("active");
                                     userRepository.insert(newUser, null);
 
                                     SharedPrefManager.getInstance(CustomerRegisterActivity.this).userLogin(newUser);

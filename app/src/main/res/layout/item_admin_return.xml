@@ -173,6 +173,17 @@
             android:gravity="end"
             android:orientation="horizontal">
 
+            <TextView
+                android:id="@+id/tvPendingStaffMessage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Đang chờ nhân viên nhận hàng"
+                android:textColor="#6B6B6B"
+                android:textSize="13.5sp"
+                android:textStyle="italic"
+                android:paddingVertical="8dp"
+                android:visibility="gone" />
+
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnReject"
                 android:layout_width="wrap_content"

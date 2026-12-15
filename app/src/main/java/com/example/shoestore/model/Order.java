@@ -159,15 +159,88 @@ public class Order {
     public boolean isStockRestored() { return stockRestored; }
     public void setStockRestored(boolean stockRestored) { this.stockRestored = stockRestored; }
 
+    public enum ReturnStatus {
+        PENDING("Chờ duyệt"),
+        ACCEPTED("Đã chấp nhận"),
+        RECEIVED("Đã nhận hàng trả"),
+        REFUNDED("Đã hoàn tiền"),
+        REJECTED("Đã từ chối"),
+        NONE("Không thuộc trả hàng");
+
+        private final String displayName;
+
+        ReturnStatus(String displayName) {
+            this.displayName = displayName;
+        }
+
+        public String getDisplayName() {
+            return displayName;
+        }
+    }
+
+    public static String removeAccents(String src) {
+        if (src == null) return "";
+        String normalized = java.text.Normalizer.normalize(src, java.text.Normalizer.Form.NFD);
+        return java.util.regex.Pattern.compile("\\p{InCombiningDiacriticalMarks}+")
+                .matcher(normalized)
+                .replaceAll("")
+                .replace('đ', 'd')
+                .replace('Đ', 'D');
+    }
+
+    public static ReturnStatus getReturnStatus(Order order) {
+        if (order == null) return ReturnStatus.NONE;
+        return getReturnStatus(order.getStatus());
+    }
+
+    public static ReturnStatus getReturnStatus(String status) {
+        if (status == null || status.trim().isEmpty()) {
+            return ReturnStatus.NONE;
+        }
+        String s = removeAccents(status.trim().toLowerCase(java.util.Locale.ROOT));
+
+        // 0. Exclude standard non-return order statuses
+        if (s.equals("cho xac nhan") || s.equals("dang giao") || s.equals("da hoan thanh")
+                || s.equals("hoan thanh") || s.equals("da huy") || s.equals("cho thanh toan")
+                || s.equals("cho kiem tra bill") || s.contains("xac nhan thanh toan")) {
+            return ReturnStatus.NONE;
+        }
+
+        // 1. Rejected
+        if (s.contains("tu choi")) {
+            return ReturnStatus.REJECTED;
+        }
+
+        // 2. Pending approval
+        if (s.contains("yeu cau") || s.contains("cho duyet") || s.contains("cho xu ly")) {
+            return ReturnStatus.PENDING;
+        }
+
+        // 3. Refunded
+        if (s.contains("da hoan tien") || s.contains("hoan tien") || s.contains("da hoan tra") || s.contains("hoan tra")) {
+            return ReturnStatus.REFUNDED;
+        }
+
+        // 4. Goods received
+        if (s.contains("nhan hang")) {
+            return ReturnStatus.RECEIVED;
+        }
+
+        // 5. Accepted
+        if (s.contains("chap nhan")) {
+            return ReturnStatus.ACCEPTED;
+        }
+
+        // 6. Generic return request keywords
+        if (s.contains("tra hang") || s.contains("tra")) {
+            return ReturnStatus.PENDING;
+        }
+
+        return ReturnStatus.NONE;
+    }
+
     public static boolean isReturnPending(String status) {
-        if (status == null) return false;
-        String st = status.trim();
-        return "Yêu cầu trả hàng".equalsIgnoreCase(st)
-                || "Chờ duyệt".equalsIgnoreCase(st)
-                || "Đã chấp nhận".equalsIgnoreCase(st)
-                || "Đã chấp nhận trả".equalsIgnoreCase(st)
-                || "Đã nhận hàng trả".equalsIgnoreCase(st)
-                || "Đã nhận hàng".equalsIgnoreCase(st);
+        return getReturnStatus(status) == ReturnStatus.PENDING;
     }
 
     public static boolean isLockedStatus(String status) {
@@ -179,22 +252,7 @@ public class Order {
     }
 
     public static boolean isReturnOrderStatus(String status) {
-        if (status == null) return false;
-        String s = status.trim();
-        return "Yêu cầu trả hàng".equalsIgnoreCase(s)
-                || "Chờ duyệt".equalsIgnoreCase(s)
-                || "Đã chấp nhận".equalsIgnoreCase(s)
-                || "Đã chấp nhận trả".equalsIgnoreCase(s)
-                || "Chấp nhận trả hàng".equalsIgnoreCase(s)
-                || "Chấp nhận".equalsIgnoreCase(s)
-                || "Đã nhận hàng trả".equalsIgnoreCase(s)
-                || "Đã nhận hàng".equalsIgnoreCase(s)
-                || "Đã hoàn tiền".equalsIgnoreCase(s)
-                || "Đã hoàn trả".equalsIgnoreCase(s)
-                || "Đang hoàn".equalsIgnoreCase(s)
-                || "Đã từ chối".equalsIgnoreCase(s)
-                || "Từ chối".equalsIgnoreCase(s)
-                || "Từ chối trả".equalsIgnoreCase(s);
+        return getReturnStatus(status) != ReturnStatus.NONE;
     }
 
     public static boolean isFinalStatus(String status) {

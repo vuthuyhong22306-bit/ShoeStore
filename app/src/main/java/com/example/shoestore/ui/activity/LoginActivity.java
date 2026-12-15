@@ -234,7 +234,8 @@ public class LoginActivity extends AppCompatActivity {
                                 String fullName = getSnapString(child, "fullName", "name", "ten");
                                 String dbPassword = getSnapString(child, "password", "pwd", "pass", "matKhau");
                                 String role = getSnapString(child, "role", "userRole", "vaiTro", "type");
-                                boolean isLocked = getSnapBoolean(child, "locked", "isLocked", "disabled", "status", "khoa");
+                                String status = getSnapString(child, "status");
+                                boolean isLocked = getSnapBoolean(child, "locked", "isLocked", "disabled", "khoa") || "locked".equalsIgnoreCase(status);
                                 int dbId = getSnapInt(child, "id");
 
                                 boolean isMatchAccount = isMatchingAccount(account, email, phone, username, fullName);
@@ -243,7 +244,9 @@ public class LoginActivity extends AppCompatActivity {
                                     if (dbPassword != null && dbPassword.equals(password)) {
                                         if (isLocked) {
                                             cancelTimeoutAndFinishLogin();
-                                            Toast.makeText(LoginActivity.this, "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ Quản trị viên.", Toast.LENGTH_LONG).show();
+                                            String lockReason = getSnapString(child, "lockReason", "lyDoKhoa", "reason");
+                                            String lockMsg = "Tài khoản của bạn đã bị khóa. Lý do: " + (lockReason != null && !lockReason.trim().isEmpty() ? lockReason : "Chưa cập nhật");
+                                            Toast.makeText(LoginActivity.this, lockMsg, Toast.LENGTH_LONG).show();
                                             return;
                                         }
 

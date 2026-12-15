@@ -101,8 +101,6 @@ public class StaffReturnAdapter extends RecyclerView.Adapter<StaffReturnAdapter.
                 binding.layoutAcceptedControls.setVisibility(View.GONE);
                 binding.layoutReceivedControls.setVisibility(View.GONE);
 
-                binding.etRejectReason.setText("");
-
                 binding.tvViewRelatedOrder.setOnClickListener(v -> {
                     if (listener != null) listener.onViewRelatedOrder(order);
                 });
@@ -112,10 +110,10 @@ public class StaffReturnAdapter extends RecyclerView.Adapter<StaffReturnAdapter.
                 });
 
                 binding.btnReject.setOnClickListener(v -> {
-                    String reason = binding.etRejectReason.getText().toString().trim();
+                    String reason = binding.etRejectReason.getText() != null ? binding.etRejectReason.getText().toString().trim() : "";
                     if (reason.isEmpty()) {
-                        Toast.makeText(binding.getRoot().getContext(),
-                                "Vui lòng nhập lý do từ chối!", Toast.LENGTH_SHORT).show();
+                        binding.etRejectReason.setError("Vui lòng nhập lý do từ chối");
+                        Toast.makeText(binding.getRoot().getContext(), "Vui lòng nhập lý do từ chối!", Toast.LENGTH_SHORT).show();
                         return;
                     }
                     if (listener != null) listener.onRejectReturn(order, reason);
@@ -139,13 +137,10 @@ public class StaffReturnAdapter extends RecyclerView.Adapter<StaffReturnAdapter.
                 binding.tvStatusTag.setBackgroundResource(R.drawable.bg_badge_received_green);
                 binding.tvStatusTag.setTextColor(ContextCompat.getColor(binding.getRoot().getContext(), android.R.color.holo_green_dark));
 
+                // Admin xác nhận hoàn tiền, Nhân viên chỉ xem danh sách đơn đã nhận
                 binding.layoutPendingControls.setVisibility(View.GONE);
                 binding.layoutAcceptedControls.setVisibility(View.GONE);
-                binding.layoutReceivedControls.setVisibility(View.VISIBLE);
-
-                binding.btnConfirmRefund.setOnClickListener(v -> {
-                    if (listener != null) listener.onConfirmRefund(order);
-                });
+                binding.layoutReceivedControls.setVisibility(View.GONE);
             }
         }
     }

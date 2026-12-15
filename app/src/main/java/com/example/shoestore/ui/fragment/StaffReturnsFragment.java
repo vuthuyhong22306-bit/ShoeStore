@@ -33,7 +33,7 @@ public class StaffReturnsFragment extends Fragment implements StaffReturnAdapter
     private OrderRepository orderRepository;
     private StaffReturnAdapter adapter;
 
-    private String currentTab = "PENDING"; // PENDING, ACCEPTED, RECEIVED
+    private String currentTab = "ACCEPTED"; // Mặc định mở tab Đã chấp nhận cho Nhân viên
     private List<Order> allOrdersList = new ArrayList<>();
 
     @Nullable

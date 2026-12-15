@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="12dp"
@@ -16,7 +17,7 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- Line 1: Avatar, Name/Email & Status Badge -->
+        <!-- Line 1: Avatar, Name, Email/Phone & Status Badge -->
         <RelativeLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
@@ -35,7 +36,7 @@
                 android:layout_alignParentStart="true"
                 android:layout_centerVertical="true" />
 
-            <!-- Account Name & Email -->
+            <!-- Account Name & Subtitle -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -45,23 +46,74 @@
                 android:layout_centerVertical="true"
                 android:layout_marginStart="14dp">
 
-                <TextView
-                    android:id="@+id/tvAccountName"
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Trần Văn D"
-                    android:textColor="#1C1C1E"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
 
-                <TextView
-                    android:id="@+id/tvAccountSubtitle"
+                    <TextView
+                        android:id="@+id/tvAccountName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="#1C1C1E"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        tools:text="Trần Văn D" />
+
+                    <!-- Warning Tag for >= 3 Cancelled/Returned orders -->
+                    <TextView
+                        android:id="@+id/tvWarningTag"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="#FFF3CD"
+                        android:paddingHorizontal="6dp"
+                        android:paddingVertical="2dp"
+                        android:text="⚠️ 3+ hoàn/hủy"
+                        android:textColor="#856404"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                </LinearLayout>
+
+                <!-- Subtitle Email/Phone -->
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="[email nhân viên]"
-                    android:textColor="#6B6B6B"
-                    android:textSize="13sp"
-                    android:layout_marginTop="2dp" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="2dp">
+
+                    <TextView
+                        android:id="@+id/tvAccountSubtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="#6B6B6B"
+                        android:textSize="13sp"
+                        tools:text="email@example.com · 0912345678" />
+
+                    <ImageButton
+                        android:id="@+id/btnCopyEmailItem"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_marginStart="4dp"
+                        android:src="@drawable/ic_copy"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Sao chép"
+                        app:tint="#8E8E93" />
+                </LinearLayout>
+
+                <!-- Small Sub Info Line: Registered Date & Last Purchase -->
+                <TextView
+                    android:id="@+id/tvAccountSubInfo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#8E8E93"
+                    android:textSize="11.5sp"
+                    android:layout_marginTop="3dp"
+                    tools:text="Đăng ký: 12/05/2024 · Mua gần nhất: 10/11/2026" />
 
             </LinearLayout>
 
@@ -82,7 +134,7 @@
 
         </RelativeLayout>
 
-        <!-- Line 2: Action Buttons (Sửa & Khóa / Mở khóa) -->
+        <!-- Action Buttons (Sửa / Khóa - Mở khóa) -->
         <LinearLayout
             android:id="@+id/layoutAccountActions"
             android:layout_width="match_parent"

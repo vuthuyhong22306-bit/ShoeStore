@@ -32,7 +32,7 @@ public class AdminReturnsActivity extends AppCompatActivity {
     private String selectedStatusFilter = "Tất cả";
 
     private static final String[] CHIP_FILTERS = {
-            "Tất cả", "Chờ duyệt", "Đã từ chối", "Đang hoàn"
+            "Tất cả", "Chờ duyệt", "Đang hoàn", "Đã hoàn tiền", "Đã từ chối"
     };
 
     @Override
@@ -57,7 +57,7 @@ public class AdminReturnsActivity extends AppCompatActivity {
             allReturnOrders.clear();
             if (orders != null) {
                 for (Order o : orders) {
-                    if (o != null && Order.isReturnOrderStatus(o.getStatus())) {
+                    if (o != null && Order.getReturnStatus(o) != Order.ReturnStatus.NONE) {
                         allReturnOrders.add(o);
                     }
                 }
@@ -105,17 +105,38 @@ public class AdminReturnsActivity extends AppCompatActivity {
     private void filterAndDisplayReturns() {
         List<Order> filtered = new ArrayList<>();
         for (Order o : allReturnOrders) {
-            String st = o.getStatus() != null ? o.getStatus().trim() : "";
+            Order.ReturnStatus returnStatus = Order.getReturnStatus(o);
             if ("Tất cả".equals(selectedStatusFilter)) {
-                filtered.add(o);
-            } else if ("Chờ duyệt".equals(selectedStatusFilter) && ("Yêu cầu trả hàng".equalsIgnoreCase(st) || "Chờ duyệt".equalsIgnoreCase(st))) {
-                filtered.add(o);
-            } else if ("Đã từ chối".equals(selectedStatusFilter) && (st.contains("từ chối") || st.contains("Từ chối"))) {
-                filtered.add(o);
-            } else if ("Đang hoàn".equals(selectedStatusFilter) && (st.contains("Chấp nhận") || st.contains("Đã nhận hàng") || st.contains("Đang hoàn") || st.contains("hoàn"))) {
-                filtered.add(o);
+                if (returnStatus != Order.ReturnStatus.NONE) {
+                    filtered.add(o);
+                }
+            } else if ("Chờ duyệt".equals(selectedStatusFilter)) {
+                if (returnStatus == Order.ReturnStatus.PENDING) {
+                    filtered.add(o);
+                }
+            } else if ("Đang hoàn".equals(selectedStatusFilter)) {
+                if (returnStatus == Order.ReturnStatus.ACCEPTED || returnStatus == Order.ReturnStatus.RECEIVED) {
+                    filtered.add(o);
+                }
+            } else if ("Đã hoàn tiền".equals(selectedStatusFilter)) {
+                if (returnStatus == Order.ReturnStatus.REFUNDED) {
+                    filtered.add(o);
+                }
+            } else if ("Đã từ chối".equals(selectedStatusFilter)) {
+                if (returnStatus == Order.ReturnStatus.REJECTED) {
+                    filtered.add(o);
+                }
             }
         }
+
+        if (filtered.isEmpty()) {
+            binding.rvAdminReturnOrders.setVisibility(View.GONE);
+            binding.tvEmptyState.setVisibility(View.VISIBLE);
+        } else {
+            binding.rvAdminReturnOrders.setVisibility(View.VISIBLE);
+            binding.tvEmptyState.setVisibility(View.GONE);
+        }
+
         adapter.setOrders(filtered);
     }
 
@@ -135,10 +156,10 @@ public class AdminReturnsActivity extends AppCompatActivity {
                         Toast.makeText(this, "Vui lòng nhập lý do từ chối!", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    order.setStatus("Đã từ chối");
-                    order.setNote((order.getNote() != null ? order.getNote() + "\n" : "") + "Nhân viên từ chối: " + reason);
-                    orderRepository.updateOrderStatus(order);
-                    Toast.makeText(this, "Đã từ chối yêu cầu trả hàng!", Toast.LENGTH_SHORT).show();
+                    orderRepository.rejectReturnOrder(order, reason, () -> runOnUiThread(() -> {
+                        Toast.makeText(this, "Đã từ chối yêu cầu trả hàng!", Toast.LENGTH_SHORT).show();
+                        filterAndDisplayReturns();
+                    }));
                 })
                 .setNegativeButton("Quay lại", null)
                 .show();
@@ -180,89 +201,92 @@ public class AdminReturnsActivity extends AppCompatActivity {
             public void bind(Order order) {
                 binding.tvReturnOrderCode.setText("Đơn #DH" + String.format("%04d", order.getId()));
 
-                String status = order.getStatus() != null ? order.getStatus() : "Yêu cầu trả hàng";
                 String name = order.getReceiverName() != null ? order.getReceiverName() : "Khách hàng";
                 String note = order.getNote() != null ? order.getNote() : "Lý do không xác định";
 
                 binding.tvReturnSubtitle.setText(name + " · " + note);
 
-                // Default reset stepper buttons visibility
+                // Default reset stepper buttons and message visibility
                 binding.btnReject.setVisibility(View.GONE);
                 binding.btnApprove.setVisibility(View.GONE);
                 binding.btnReprocess.setVisibility(View.GONE);
                 binding.btnConfirmRefund.setVisibility(View.GONE);
+                binding.tvPendingStaffMessage.setVisibility(View.GONE);
 
-                // Configure stepper dots and labels according to status
-                if (status.equalsIgnoreCase("Yêu cầu trả hàng") || status.equalsIgnoreCase("Chờ duyệt")) {
-                    binding.tvReturnStatusBadge.setText("Chờ duyệt");
-                    binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_pink);
-                    binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#D0343C"));
+                Order.ReturnStatus returnStatus = Order.getReturnStatus(order);
+                switch (returnStatus) {
+                    case PENDING:
+                        binding.tvReturnStatusBadge.setText("Chờ duyệt");
+                        binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_pink);
+                        binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#D0343C"));
 
-                    setStepState(1);
+                        setStepState(1);
 
-                    binding.btnReject.setVisibility(View.VISIBLE);
-                    binding.btnApprove.setVisibility(View.VISIBLE);
-                    binding.btnApprove.setText("Duyệt");
-                } else if (status.contains("từ chối") || status.contains("Từ chối")) {
-                    binding.tvReturnStatusBadge.setText("Đã từ chối");
-                    binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_grey);
-                    binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#444444"));
+                        // Admin chỉ XEM, không được duyệt/từ chối (do Nhân viên thực hiện)
+                        binding.btnReject.setVisibility(View.GONE);
+                        binding.btnApprove.setVisibility(View.GONE);
+                        binding.tvPendingStaffMessage.setVisibility(View.VISIBLE);
+                        binding.tvPendingStaffMessage.setText("Đang chờ nhân viên duyệt");
+                        break;
 
-                    setStepState(1);
+                    case ACCEPTED:
+                        binding.tvReturnStatusBadge.setText("Đã chấp nhận");
+                        binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_green);
+                        binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#1E7B3C"));
 
-                    binding.btnReprocess.setVisibility(View.VISIBLE);
-                } else if (status.equalsIgnoreCase("Chấp nhận trả hàng") || status.equalsIgnoreCase("Chấp nhận")) {
-                    binding.tvReturnStatusBadge.setText("Đã chấp nhận");
-                    binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_green);
-                    binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#1E7B3C"));
+                        setStepState(2);
 
-                    setStepState(2);
+                        binding.tvPendingStaffMessage.setVisibility(View.VISIBLE);
+                        binding.tvPendingStaffMessage.setText("Đang chờ nhân viên nhận hàng");
+                        break;
 
-                    binding.btnConfirmRefund.setVisibility(View.VISIBLE);
-                    binding.btnConfirmRefund.setText("Đã nhận hàng");
-                } else if (status.equalsIgnoreCase("Đã nhận hàng trả") || status.equalsIgnoreCase("Đã nhận hàng")) {
-                    binding.tvReturnStatusBadge.setText("Đã nhận hàng trả");
-                    binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_green);
-                    binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#1E7B3C"));
+                    case RECEIVED:
+                        binding.tvReturnStatusBadge.setText("Đã nhận hàng trả");
+                        binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_green);
+                        binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#1E7B3C"));
 
-                    setStepState(3);
+                        setStepState(3);
 
-                    binding.btnConfirmRefund.setVisibility(View.VISIBLE);
-                    binding.btnConfirmRefund.setText("Xác nhận hoàn tiền");
-                } else if (status.equalsIgnoreCase("Đã hoàn tiền")) {
-                    binding.tvReturnStatusBadge.setText("Đã hoàn tiền");
-                    binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_green);
-                    binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#1E7B3C"));
+                        binding.btnConfirmRefund.setVisibility(View.VISIBLE);
+                        binding.btnConfirmRefund.setText("Xác nhận hoàn tiền");
+                        break;
 
-                    setStepState(4);
+                    case REFUNDED:
+                        binding.tvReturnStatusBadge.setText("Đã hoàn tiền");
+                        binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_green);
+                        binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#1E7B3C"));
+
+                        setStepState(4);
+                        break;
+
+                    case REJECTED:
+                        binding.tvReturnStatusBadge.setText("Đã từ chối");
+                        binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_grey);
+                        binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#444444"));
+
+                        setStepState(1);
+                        break;
+
+                    default:
+                        binding.tvReturnStatusBadge.setText("Không xác định");
+                        binding.tvReturnStatusBadge.setBackgroundResource(R.drawable.bg_badge_grey);
+                        binding.tvReturnStatusBadge.setTextColor(Color.parseColor("#444444"));
+                        setStepState(1);
+                        break;
                 }
 
                 binding.btnApprove.setOnClickListener(v -> orderRepository.acceptReturnOrder(order, () -> {
-                    Toast.makeText(AdminReturnsActivity.this, "Đã duyệt yêu cầu trả hàng!", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(AdminReturnsActivity.this, "Đã chấp nhận yêu cầu trả hàng!", Toast.LENGTH_SHORT).show();
                     AdminReturnsActivity.this.filterAndDisplayReturns();
                 }));
 
                 binding.btnReject.setOnClickListener(v -> showRejectReasonDialog(order));
 
-                binding.btnReprocess.setOnClickListener(v -> {
-                    order.setStatus("Yêu cầu trả hàng");
-                    orderRepository.updateOrderStatus(order);
-                    Toast.makeText(AdminReturnsActivity.this, "Đã đưa đơn về trạng thái Chờ duyệt!", Toast.LENGTH_SHORT).show();
-                });
-
                 binding.btnConfirmRefund.setOnClickListener(v -> {
-                    String currentSt = order.getStatus() != null ? order.getStatus() : "";
-                    if (currentSt.equalsIgnoreCase("Chấp nhận trả hàng") || currentSt.equalsIgnoreCase("Chấp nhận") || currentSt.equalsIgnoreCase("Đã chấp nhận")) {
-                        orderRepository.confirmReceivedReturnGoods(order, () -> {
-                            Toast.makeText(AdminReturnsActivity.this, "Đã xác nhận nhận hàng trả thành công!", Toast.LENGTH_SHORT).show();
-                            AdminReturnsActivity.this.filterAndDisplayReturns();
-                        });
-                    } else if (currentSt.equalsIgnoreCase("Đã nhận hàng trả") || currentSt.equalsIgnoreCase("Đã nhận hàng")) {
-                        orderRepository.confirmRefund(order, () -> {
-                            Toast.makeText(AdminReturnsActivity.this, "Đã hoàn tất thủ tục hoàn tiền!", Toast.LENGTH_SHORT).show();
-                            AdminReturnsActivity.this.filterAndDisplayReturns();
-                        });
-                    }
+                    orderRepository.confirmRefund(order, () -> {
+                        Toast.makeText(AdminReturnsActivity.this, "Đã hoàn tất thủ tục hoàn tiền!", Toast.LENGTH_SHORT).show();
+                        AdminReturnsActivity.this.filterAndDisplayReturns();
+                    });
                 });
             }
 

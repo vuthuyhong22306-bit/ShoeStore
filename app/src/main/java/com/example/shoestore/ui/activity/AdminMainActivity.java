@@ -177,8 +177,7 @@ public class AdminMainActivity extends AppCompatActivity {
     private void updatePendingReturnsCount() {
         int returnCount = 0;
         for (Order o : cachedOrders) {
-            String st = o.getStatus() != null ? o.getStatus() : "";
-            if (st.contains("trả hàng") || st.contains("hoàn") || st.contains("từ chối") || st.equalsIgnoreCase("Chờ duyệt")) {
+            if (o != null && Order.getReturnStatus(o) == Order.ReturnStatus.PENDING) {
                 returnCount++;
             }
         }
