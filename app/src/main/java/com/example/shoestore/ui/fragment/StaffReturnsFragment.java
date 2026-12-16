@@ -216,16 +216,30 @@ public class StaffReturnsFragment extends Fragment implements StaffReturnAdapter
         });
     }
 
+    private boolean isProcessingRefund = false;
+
     @Override
     public void onConfirmRefund(Order order) {
-        orderRepository.confirmRefund(order, () -> {
-            if (getActivity() != null) {
-                getActivity().runOnUiThread(() -> {
-                    Toast.makeText(getContext(), "Đã hoàn tất giao dịch & xác nhận hoàn tiền!", Toast.LENGTH_SHORT).show();
-                    filterAndDisplayOrders();
-                });
-            }
-        });
+        if (order == null || getContext() == null) return;
+        if (isProcessingRefund) return;
+
+        new androidx.appcompat.app.AlertDialog.Builder(getContext())
+                .setTitle("Xác nhận hoàn tiền")
+                .setMessage("Bạn có chắc chắn muốn xác nhận hoàn tiền cho đơn #DH" + String.format(java.util.Locale.getDefault(), "%04d", order.getId()) + "?")
+                .setPositiveButton("Xác nhận", (dialog, which) -> {
+                    isProcessingRefund = true;
+                    orderRepository.confirmRefund(order, () -> {
+                        isProcessingRefund = false;
+                        if (getActivity() != null) {
+                            getActivity().runOnUiThread(() -> {
+                                Toast.makeText(getContext(), "Đã hoàn tất giao dịch & xác nhận hoàn tiền!", Toast.LENGTH_SHORT).show();
+                                filterAndDisplayOrders();
+                            });
+                        }
+                    });
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 
     @Override

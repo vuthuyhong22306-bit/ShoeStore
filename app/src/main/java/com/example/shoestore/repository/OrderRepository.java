@@ -1023,9 +1023,10 @@ public class OrderRepository {
 
     public void confirmRefund(Order order, Runnable onComplete) {
         String role = getCurrentUserRole();
-        if (!isAdminRole(role)) {
-            Log.w(TAG, "Từ chối confirmRefund do người dùng (role=" + role + ") không có quyền Admin.");
-            showPermissionDeniedToast();
+        if (!isStaffRole(role)) {
+            Log.w(TAG, "Từ chối confirmRefund do người dùng (role=" + role + ") không phải là Nhân viên.");
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    android.widget.Toast.makeText(context, "Chỉ nhân viên được xác nhận hoàn tiền", android.widget.Toast.LENGTH_SHORT).show());
             return;
         }
         executor.execute(() -> {

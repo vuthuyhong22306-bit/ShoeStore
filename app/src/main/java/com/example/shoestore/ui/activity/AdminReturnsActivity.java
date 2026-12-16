@@ -247,8 +247,10 @@ public class AdminReturnsActivity extends AppCompatActivity {
 
                         setStepState(3);
 
-                        binding.btnConfirmRefund.setVisibility(View.VISIBLE);
-                        binding.btnConfirmRefund.setText("Xác nhận hoàn tiền");
+                        // Admin chỉ XEM, không có nút hoàn tiền (do Nhân viên thực hiện)
+                        binding.btnConfirmRefund.setVisibility(View.GONE);
+                        binding.tvPendingStaffMessage.setVisibility(View.VISIBLE);
+                        binding.tvPendingStaffMessage.setText("Đang chờ nhân viên hoàn tiền");
                         break;
 
                     case REFUNDED:

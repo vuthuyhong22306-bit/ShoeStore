@@ -487,6 +487,7 @@ public class AdminAccountsActivity extends AppCompatActivity {
                                 usersRef.child(userKey).setValue(userMap).addOnSuccessListener(aVoid -> {
                                     User staff = new User(name, email, password, phone, "Cửa hàng ShoeStore", "STAFF");
                                     staff.setId((int) newId);
+                                    staff.setCreatedAt(System.currentTimeMillis());
                                     userRepository.insert(staff, null);
                                     Toast.makeText(AdminAccountsActivity.this, "Đã thêm nhân viên mới thành công!", Toast.LENGTH_SHORT).show();
                                 });
@@ -496,6 +497,7 @@ public class AdminAccountsActivity extends AppCompatActivity {
                     usersRef.child(userKey).setValue(userMap).addOnSuccessListener(aVoid -> {
                         User staff = new User(name, email, password, phone, "Cửa hàng ShoeStore", "STAFF");
                         staff.setId((int) newId);
+                        staff.setCreatedAt(System.currentTimeMillis());
                         userRepository.insert(staff, null);
                         Toast.makeText(AdminAccountsActivity.this, "Đã thêm nhân viên mới!", Toast.LENGTH_SHORT).show();
                     });
@@ -637,27 +639,50 @@ public class AdminAccountsActivity extends AppCompatActivity {
             }
 
             public void bind(User user) {
-                String name = user.getFullName() != null && !user.getFullName().isEmpty() ? user.getFullName() : "Khách hàng";
+                String name = user.getFullName() != null && !user.getFullName().isEmpty() ? user.getFullName() : (isStaffMode ? "Nhân viên" : "Khách hàng");
                 binding.tvAccountName.setText(name);
 
                 String initial = name.substring(0, 1).toUpperCase(Locale.ROOT);
                 binding.tvAvatarLetter.setText(initial);
 
-                String email = user.getEmail() != null ? user.getEmail() : "";
-                String phone = user.getPhoneNumber() != null ? user.getPhoneNumber() : "";
-                String subtitle = email;
-                if (!phone.isEmpty()) {
-                    subtitle = subtitle.isEmpty() ? phone : (subtitle + " · " + phone);
-                }
-                binding.tvAccountSubtitle.setText(subtitle.isEmpty() ? "Chưa cập nhật email/SĐT" : subtitle);
+                // Separate Email & Phone into two distinct lines
+                String email = user.getEmail() != null ? user.getEmail().trim() : "";
+                String phone = user.getPhoneNumber() != null ? user.getPhoneNumber().trim() : "";
 
-                // Small sub info: Registration date & Last purchase date
+                if (!email.isEmpty()) {
+                    binding.tvAccountEmail.setText(email);
+                    binding.layoutEmailRow.setVisibility(View.VISIBLE);
+                } else {
+                    binding.tvAccountEmail.setText("Chưa cập nhật email");
+                    binding.layoutEmailRow.setVisibility(View.VISIBLE);
+                }
+
+                if (!phone.isEmpty()) {
+                    binding.tvAccountPhone.setText(phone);
+                    binding.tvAccountPhone.setVisibility(View.VISIBLE);
+                } else {
+                    binding.tvAccountPhone.setVisibility(View.GONE);
+                }
+
+                // Sub Info Line (Registered / Created date & Last purchase)
                 SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
                 String regDateStr = user.getCreatedAt() > 0 ? sdf.format(new Date(user.getCreatedAt())) : "Chưa cập nhật";
-                long lastPurchase = getMapLong(lastPurchaseDateMap, user.getId());
-                String lastPurchaseStr = lastPurchase > 0 ? sdf.format(new Date(lastPurchase)) : "Chưa có đơn hàng";
 
-                binding.tvAccountSubInfo.setText("Đăng ký: " + regDateStr + " · Mua gần nhất: " + lastPurchaseStr);
+                if (isStaffMode) {
+                    // Tab Nhân viên: bỏ "Mua gần nhất", đổi "Đăng ký" thành "Ngày tạo". Nếu createdAt <= 0 thì ẩn hẳn dòng này.
+                    if (user.getCreatedAt() > 0) {
+                        binding.tvAccountSubInfo.setVisibility(View.VISIBLE);
+                        binding.tvAccountSubInfo.setText("Ngày tạo: " + regDateStr);
+                    } else {
+                        binding.tvAccountSubInfo.setVisibility(View.GONE);
+                    }
+                } else {
+                    // Tab Khách hàng: Giữ nguyên như cũ ("Đăng ký: ... · Mua gần nhất: ...")
+                    long lastPurchase = getMapLong(lastPurchaseDateMap, user.getId());
+                    String lastPurchaseStr = lastPurchase > 0 ? sdf.format(new Date(lastPurchase)) : "Chưa có đơn hàng";
+                    binding.tvAccountSubInfo.setVisibility(View.VISIBLE);
+                    binding.tvAccountSubInfo.setText("Đăng ký: " + regDateStr + " · Mua gần nhất: " + lastPurchaseStr);
+                }
 
                 // Warning Tag for >= 3 Cancelled/Returned orders
                 int cancelReturnCount = getMapInt(cancelReturnCountMap, user.getId());

@@ -78,8 +78,9 @@
 
                 </LinearLayout>
 
-                <!-- Subtitle Email/Phone -->
+                <!-- Email Row (Line 1) -->
                 <LinearLayout
+                    android:id="@+id/layoutEmailRow"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
@@ -87,12 +88,12 @@
                     android:layout_marginTop="2dp">
 
                     <TextView
-                        android:id="@+id/tvAccountSubtitle"
+                        android:id="@+id/tvAccountEmail"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:textColor="#6B6B6B"
                         android:textSize="13sp"
-                        tools:text="email@example.com · 0912345678" />
+                        tools:text="email@example.com" />
 
                     <ImageButton
                         android:id="@+id/btnCopyEmailItem"
@@ -105,7 +106,17 @@
                         app:tint="#8E8E93" />
                 </LinearLayout>
 
-                <!-- Small Sub Info Line: Registered Date & Last Purchase -->
+                <!-- Phone Row (Line 2) -->
+                <TextView
+                    android:id="@+id/tvAccountPhone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#6B6B6B"
+                    android:textSize="13sp"
+                    android:layout_marginTop="2dp"
+                    tools:text="0912345678" />
+
+                <!-- Small Sub Info Line: Creation Date / Registered Date & Last Purchase -->
                 <TextView
                     android:id="@+id/tvAccountSubInfo"
                     android:layout_width="wrap_content"
