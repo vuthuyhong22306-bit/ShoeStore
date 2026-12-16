@@ -352,7 +352,14 @@ public class StaffOrdersFragment extends Fragment implements StaffOrderAdapter.O
             });
             return;
         } else if ("Đã nhận hàng trả".equalsIgnoreCase(currentSt) || "Đã nhận hàng".equalsIgnoreCase(currentSt)) {
-            Toast.makeText(getContext(), "Bạn không có quyền thực hiện thao tác này. Chỉ Admin được xác nhận hoàn tiền.", Toast.LENGTH_SHORT).show();
+            orderRepository.confirmRefund(order, () -> {
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> {
+                        Toast.makeText(getContext(), "Đã hoàn tất thủ tục hoàn tiền!", Toast.LENGTH_SHORT).show();
+                        applyStatusFilter();
+                    });
+                }
+            });
             return;
         }
 
