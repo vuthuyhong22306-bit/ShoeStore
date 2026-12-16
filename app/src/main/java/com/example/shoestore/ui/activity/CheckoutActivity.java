@@ -152,7 +152,7 @@ public class CheckoutActivity extends AppCompatActivity {
         }
         isBuyNowMode = MODE_BUY_NOW.equalsIgnoreCase(mode);
 
-        binding.btnBack.setOnClickListener(v -> finish());
+        binding.btnBack.setOnClickListener(v -> handleBackNavigation());
 
         orderRepository = new OrderRepository(getApplication());
         cartRepository = new CartRepository(getApplication());
@@ -438,7 +438,7 @@ public class CheckoutActivity extends AppCompatActivity {
             ArrayList<Integer> selectedCartItemIds = getIntent().getIntegerArrayListExtra(EXTRA_CART_ITEM_IDS);
 
             cartRepository.getCartItems(userId).observe(this, items -> {
-                if (items != null) {
+                if (items != null && !isPlacingOrder) {
                     if (selectedCartItemIds != null && !selectedCartItemIds.isEmpty()) {
                         List<CartItem> filtered = new ArrayList<>();
                         for (CartItem item : items) {
@@ -446,8 +446,12 @@ public class CheckoutActivity extends AppCompatActivity {
                                 filtered.add(item);
                             }
                         }
-                        cartItemsList = !filtered.isEmpty() ? filtered : items;
-                    } else {
+                        if (!filtered.isEmpty()) {
+                            cartItemsList = filtered;
+                        } else if (cartItemsList == null || cartItemsList.isEmpty()) {
+                            cartItemsList = items;
+                        }
+                    } else if (!items.isEmpty() || cartItemsList == null || cartItemsList.isEmpty()) {
                         cartItemsList = items;
                     }
                     updateProductsList();
@@ -971,6 +975,14 @@ public class CheckoutActivity extends AppCompatActivity {
         }
     }
 
+    private void navigateToOrdersTab() {
+        Intent intent = new Intent(CheckoutActivity.this, CustomerMainActivity.class);
+        intent.putExtra(LoginActivity.EXTRA_TARGET_TAB, R.id.nav_orders);
+        intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(intent);
+        finish();
+    }
+
     private void executeOrderPlacement(Order order, List<Double> prices) {
         binding.layoutLoadingOverlay.setVisibility(View.VISIBLE);
         binding.btnPlaceOrder.setEnabled(false);
@@ -988,13 +1000,8 @@ public class CheckoutActivity extends AppCompatActivity {
                     new AlertDialog.Builder(CheckoutActivity.this)
                             .setTitle("Đặt hàng thành công! 🎉")
                             .setMessage(msg)
-                            .setPositiveButton("Xem đơn hàng", (dialog, which) -> {
-                                Intent intent = new Intent(CheckoutActivity.this, CustomerMainActivity.class);
-                                intent.putExtra(LoginActivity.EXTRA_TARGET_TAB, R.id.nav_orders);
-                                intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                                startActivity(intent);
-                                finish();
-                            })
+                            .setPositiveButton("Xem đơn hàng", (dialog, which) -> navigateToOrdersTab())
+                            .setOnDismissListener(dialog -> navigateToOrdersTab())
                             .setCancelable(false)
                             .show();
                 });
@@ -1011,5 +1018,28 @@ public class CheckoutActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+
+    private void handleBackNavigation() {
+        if (isTaskRoot()) {
+            Intent intent = new Intent(CheckoutActivity.this, CustomerMainActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+            finish();
+        } else {
+            finish();
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (isTaskRoot()) {
+            Intent intent = new Intent(CheckoutActivity.this, CustomerMainActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+            finish();
+        } else {
+            super.onBackPressed();
+        }
     }
 }

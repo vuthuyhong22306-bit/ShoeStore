@@ -388,44 +388,34 @@ public class OrderRepository {
                 orderDetailDao.deleteOrderDetailsByOrderId(order.getId());
                 orderDetailDao.insertOrderDetails(detailList);
 
-                // Handler and Timeout for Firebase callbacks
-                android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
-                Runnable timeoutRunnable = () -> {
-                    if (callback != null) callback.onError("Kết nối chậm, vui lòng thử lại (15s timeout)");
-                };
-                handler.postDelayed(timeoutRunnable, 15000);
+                // Clear cart after successful order placement
+                if (!isBuyNow && order.getUserId() > 0) {
+                    cartItemDao.clearCart(order.getUserId());
+                    FirebaseDatabase.getInstance().getReference("carts").child(String.valueOf(order.getUserId())).removeValue();
+                }
 
-                // Atomic Multi-Path Write to Firebase Realtime Database
+                if (notificationRepository != null) {
+                    notificationRepository.sendOrderPlacedNotifications(order);
+                }
+
+                // Notify callback immediately on main thread so UI navigates smoothly to Orders section
+                if (callback != null) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(callback::onSuccess);
+                }
+
+                // Async Multi-Path Write to Firebase Realtime Database
                 DatabaseReference rootRef = FirebaseDatabase.getInstance().getReference();
                 Map<String, Object> childUpdates = new HashMap<>();
                 childUpdates.put("orders/" + orderIdStr, order);
                 childUpdates.put("order_details/" + orderIdStr, detailList);
 
                 rootRef.updateChildren(childUpdates).addOnSuccessListener(aVoid -> {
-                    handler.removeCallbacks(timeoutRunnable);
-
-                    // Clear cart after successful order placement
-                    if (!isBuyNow && order.getUserId() > 0) {
-                        cartItemDao.clearCart(order.getUserId());
-                        FirebaseDatabase.getInstance().getReference("carts").child(String.valueOf(order.getUserId())).removeValue();
-                    }
-
-                    if (notificationRepository != null) {
-                        notificationRepository.sendOrderPlacedNotifications(order);
-                    }
-
-                    if (callback != null) {
-                        new android.os.Handler(android.os.Looper.getMainLooper()).post(callback::onSuccess);
-                    }
+                    Log.d(TAG, "Order #" + orderIdStr + " synced to Realtime DB successfully.");
                 }).addOnFailureListener(e -> {
-                    handler.removeCallbacks(timeoutRunnable);
                     Log.e(TAG, "Error writing order to Firebase: " + e.getMessage());
-                    if (callback != null) {
-                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.onError("Lỗi lưu đơn hàng: " + e.getMessage()));
-                    }
                 });
 
-                // Write Order to Cloud Firestore
+                // Write Order to Cloud Firestore asynchronously
                 try {
                     FirebaseFirestore firestore = FirebaseFirestore.getInstance();
                     com.google.firebase.firestore.WriteBatch batch = firestore.batch();
