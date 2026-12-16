@@ -577,6 +577,10 @@ public class LoginActivity extends AppCompatActivity {
             intent = new Intent(this, CustomerMainActivity.class);
             intent.putExtra(EXTRA_TARGET_TAB, R.id.nav_cart);
         } else if ("BUY_NOW".equalsIgnoreCase(action) && productId > 0) {
+            Intent mainIntent = new Intent(this, CustomerMainActivity.class);
+            mainIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(mainIntent);
+
             intent = new Intent(this, CheckoutActivity.class);
             intent.putExtra(CheckoutActivity.EXTRA_MODE, CheckoutActivity.MODE_BUY_NOW);
             intent.putExtra(CheckoutActivity.EXTRA_PRODUCT_ID, productId);
@@ -584,6 +588,9 @@ public class LoginActivity extends AppCompatActivity {
             intent.putExtra(CheckoutActivity.EXTRA_COLOR, color);
             intent.putExtra(CheckoutActivity.EXTRA_QUANTITY, quantity);
             intent.putExtra(CheckoutActivity.EXTRA_PRICE, price);
+            startActivity(intent);
+            finish();
+            return;
         } else if ("TOGGLE_FAVORITE".equalsIgnoreCase(action) && productId > 0) {
             FavoriteRepository favoriteRepository = new FavoriteRepository(getApplication());
             favoriteRepository.toggleFavorite(user.getId(), productId);
@@ -591,11 +598,18 @@ public class LoginActivity extends AppCompatActivity {
             intent = new Intent(this, CustomerMainActivity.class);
             intent.putExtra(EXTRA_TARGET_TAB, R.id.nav_favorites);
         } else if ("CHAT_SUPPORT".equalsIgnoreCase(action)) {
+            Intent mainIntent = new Intent(this, CustomerMainActivity.class);
+            mainIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(mainIntent);
+
             intent = new Intent(this, ChatActivity.class);
             if (productId > 0) {
                 intent.putExtra(ChatActivity.EXTRA_PRODUCT_ID, productId);
                 intent.putExtra(ChatActivity.EXTRA_PRODUCT_PRICE, price);
             }
+            startActivity(intent);
+            finish();
+            return;
         } else if ("NAV_CART".equalsIgnoreCase(action)) {
             intent = new Intent(this, CustomerMainActivity.class);
             intent.putExtra(EXTRA_TARGET_TAB, R.id.nav_cart);

@@ -136,10 +136,15 @@ public class CartRepository {
                             } catch (Exception ignored) {}
                         }
                         if (!remoteItems.isEmpty()) {
-                            cartItemDao.clearCart(userId);
                             for (CartItem item : remoteItems) {
                                 item.setUserId(userId);
-                                cartItemDao.insert(item);
+                                CartItem existing = cartItemDao.getExistingItem(userId, item.getProductId(), item.getSize(), item.getColor());
+                                if (existing != null) {
+                                    existing.setQuantity(item.getQuantity());
+                                    cartItemDao.update(existing);
+                                } else {
+                                    cartItemDao.insert(item);
+                                }
                             }
                         }
                     });
